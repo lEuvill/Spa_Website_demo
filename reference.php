@@ -20,6 +20,7 @@ function renderNavigation() {
             <?php if ($isAdmin): ?>
                 <a href="sales.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Sales</a>
             <?php endif; ?>
+           <a href="about_us.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">About Us</a>
         </div>
     </div>
     <?php
