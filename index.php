@@ -272,7 +272,9 @@
     </div>
   </div>
 </div>
-
+<?php include 'services_component.php'; ?>
+<!-- Products component -->
+<?php include 'products_component.php'; ?>
     <!-- BOOKING FORM -->
     <section class="py-24 bg-spaIvory" id="appointment-section">
       <div class="max-w-6xl mx-auto px-8 md:px-12 grid md:grid-cols-2 gap-12 items-center">
@@ -522,6 +524,18 @@
              class="rounded-lg shadow-xl object-cover max-h-[540px]" alt="spa interior">
       </div>
     </section>
+   
+
+
+
+    
+
+
+
+
+
+
+
 
     <!-- FOOTER -->
     <footer class="bg-spaGreen text-white">
