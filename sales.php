@@ -460,6 +460,51 @@ window.closeModal = function() {
       }
     }
   </script>
+
+  <script>
+  document.addEventListener('click', function(e) {
+      const img = e.target.closest('.openProductModal');
+      if (!img) return;
+
+      const orderId = img.dataset.order;
+      if (!orderId) return;
+
+      // Prevent opening multiple modals
+      if (document.getElementById('product-image-modal')) return;
+
+      fetch(`modal_sales_product.php?order=${encodeURIComponent(orderId)}`)
+          .then(response => response.text())
+          .then(html => {
+              document.body.insertAdjacentHTML('beforeend', html);
+          })
+          .catch(err => {
+              console.error('Modal load failed:', err);
+          });
+  });
+
+  // Close modal logic
+  document.addEventListener('click', function(e) {
+      // Close buttons
+      if (e.target.closest('.closeProductModal')) {
+          document.getElementById('product-image-modal')?.remove();
+          return;
+      }
+
+      // Backdrop click
+      if (e.target.id === 'product-image-modal') {
+          document.getElementById('product-image-modal')?.remove();
+      }
+  });
+
+  // ESC key support
+  document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+          document.getElementById('product-image-modal')?.remove();
+      }
+  });
+  </script>
+
+
 </head>
 <body class="font-body text-gray-800 bg-spaIvory antialiased">
 <?php 
@@ -486,10 +531,10 @@ logout_button();
 
       <!-- Desktop CTA -->
       <div class="hidden md:block">
-            <a href="#appointment-section">
+            <a href="sales_service.php">
                  <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300" style="width: 191.91px; height: 42px;">
                 
-                    Get Sales →
+                    Get Services →
                 </button>
             </a>
       </div>
@@ -509,10 +554,10 @@ logout_button();
           Management Portal
         </p>
         <h1 class="font-heading text-4xl md:text-5xl text-spaGreen mb-4">
-          Sales Dashboard
+          Product Sales Dashboard
         </h1>
         <p class="text-gray-600 max-w-2xl mx-auto">
-          Manage and track all customer sales with ease.
+          Manage and track all customer products sales with ease.
         </p>
       </div>
 
@@ -722,6 +767,7 @@ logout_button();
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Products</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Date & Time</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Fee</th>
+                <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Payment Proof</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Status</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Actions</th>
               </tr>
@@ -752,6 +798,19 @@ logout_button();
                       <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['total_amount'], 2); ?></span>
                     </td>
                     <td class="px-6 py-4">
+                        <?php if(!empty($row['payment_proof']) && file_exists($row['payment_proof'])): ?>
+                            <img 
+                                src="<?php echo $row['payment_proof']; ?>" 
+                                data-order="<?php echo $row['id']; ?>" 
+                                class="w-16 h-16 object-cover rounded-lg border-2 border-spaGold hover:scale-110 transition cursor-pointer openProductModal"
+                                alt="Payment Proof"
+                                title="Click to view"
+                            >
+                        <?php else: ?>
+                            <span class="text-xs text-gray-400 italic">No proof</span>
+                        <?php endif; ?>
+                    </td>
+                    <td class="px-6 py-4">
                       <?php
                         $status = $row['status'];
                         $status_colors = [
@@ -770,7 +829,7 @@ logout_button();
                         <?php if ($status === 'pending'): ?>
                           <a href="sales.php?action=approve&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                              class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
-                             onclick="return confirm('Approve this appointment?')"
+                             onclick="return confirm('Approve this order?')"
                              title="Approve">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
@@ -778,7 +837,7 @@ logout_button();
                           </a>
                           <a href="sales.php?action=reject&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                              class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
-                             onclick="return confirm('Reject this appointment?')"
+                             onclick="return confirm('Reject this order?')"
                              title="Reject">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -787,7 +846,7 @@ logout_button();
                         <?php endif; ?>
                         <a href="sales.php?action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                            class="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
-                           onclick="return confirm('Are you sure you want to delete this appointment?')"
+                           onclick="return confirm('Are you sure you want to delete this order?')"
                            title="Delete">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
