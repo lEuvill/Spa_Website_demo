@@ -172,6 +172,24 @@ processLogin($conn);
       visibility: visible;
     }
 
+    .duration-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f8f5ef;
+      color: #0e3f37;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 12px;
+    }
+
+    .duration-badge svg {
+      width: 16px;
+      height: 16px;
+    }
+
     .price {
       margin: 0;
       font-size: 28px;
@@ -246,8 +264,10 @@ logout_button();
                   <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
           <div class="hidden md:block">
             <a href="add_services.php">
-              <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300" style="width: 191.91px; height: 42px;">
-                Add Services →
+              <button 
+              class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300"
+              style="width: 196.82px; height: 42.44px;">
+                    Add Services →
               </button>
             </a>
           </div>
@@ -311,6 +331,17 @@ logout_button();
               </div>
               <div class="card-content">
                 <h3><?= htmlspecialchars($row['name']) ?></h3>
+                
+                <?php if(!empty($row['duration'])): ?>
+                  <div class="duration-badge">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span><?= $row['duration'] ?> <?= $row['duration'] == 1 ? 'hour' : 'hours' ?></span>
+                  </div>
+                <?php endif; ?>
+                
                 <?php if(!empty($row['description'])): ?>
                   <div class="description-wrapper">
                     <p class="description"><?= htmlspecialchars($row['description']) ?></p>

@@ -73,8 +73,7 @@ $conn->close();
             </div>
             
             <!-- Modal body -->
-            <div class="p-6 bg-spaIvory">
-                
+            <div class="p-6 bg-spaIvory modal-body">
                 <!-- Top Row: Date Range + Appointment Statistics -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
                     
@@ -190,8 +189,12 @@ $conn->close();
                 <div class="text-xs text-gray-500">
                     Last updated: <span><?php echo date('M j, Y \a\t g:i A'); ?></span>
                 </div>
-                <div class="flex space-x-3">
-                    
+                    <button 
+                        type="button"
+                        class="px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 transition font-medium rounded-lg text-sm"
+                        onclick="printModalPdf()">
+                        Print
+                    </button>
                     <button onclick="closeModal()" type="button" class="px-4 py-2 text-white bg-spaGreen hover:bg-spaGold transition font-medium rounded-lg text-sm">
                         Close
                     </button>
@@ -199,6 +202,9 @@ $conn->close();
             </div>
         </div>
     </div>
+
+<?php include 'modal_print_product.php'; ?>
+
 </div>
 
 <script>

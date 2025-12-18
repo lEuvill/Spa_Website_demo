@@ -16,6 +16,7 @@ function renderNavigation() {
             <a href="index.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Home</a>
             <a href="services.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Services</a>
             <a href="products.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Products</a>
+            <a href="transactions.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Transactions</a>
             
             <?php if ($isAdmin): ?>
                 <a href="sales.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Sales</a>
@@ -127,15 +128,15 @@ function processLogin($conn) {
 function logout_button() {
     if (isset($_SESSION['username'])) {
         ?>
-        <div class="fixed top-3 right-3 z-[9999]">
-            <div class="bg-white rounded-full shadow-lg px-4 py-2 flex items-center space-x-3 border-2 border-spaGold">
-                <span class="text-spaGreen font-medium text-sm">Welcome, <?php echo htmlspecialchars($_SESSION['username']); ?></span>
-                <a href="?logout=1">
-                    <button class="bg-red-500 text-white px-3 py-1 rounded-full hover:bg-red-600 transition text-sm">
-                        Logout
-                    </button>
-                </a>
-            </div>
+        <div class="fixed top-2 right-2 z-[9999]">
+            <!-- Logout Button -->
+            <a href="?logout=1" title="Logout">
+                <button class="flex items-center justify-center w-12 h-12 rounded-full bg-red-500 text-white hover:bg-white hover:text-red-500 border-2 border-red-500 transition duration-300 shadow-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    </svg>
+                </button>
+            </a>
         </div>
         <?php
     }

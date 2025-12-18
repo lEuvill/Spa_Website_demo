@@ -532,7 +532,7 @@ logout_button();
       <!-- Desktop CTA -->
       <div class="hidden md:block">
             <a href="sales_service.php">
-                 <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300" style="width: 191.91px; height: 42px;">
+                 <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300 flex items-center justify-center" style="width: 196.82px; height: 42.46px;">
                 
                     Get Services →
                 </button>
@@ -605,6 +605,7 @@ logout_button();
                     </span>
                 </button>
             </div>
+            <?php include 'modal_print_product.php'; ?>
         </div>
 
         <!-- Modal Container (this is where the modal will be injected) -->
@@ -886,7 +887,35 @@ logout_button();
       </div>
     </div>
   </footer>
+
+<script>
+document.addEventListener('click', function(e) {
+    if (e.target && e.target.id === 'printModalBtn') {
+        const modal = document.getElementById('results-modal');
+        if (!modal) return;
+
+        // Get only modal body content (so header/footer/buttons are excluded)
+        const modalBody = modal.querySelector('.p-6.bg-spaIvory'); // adjust selector if needed
+
+        const printContents = modalBody.innerHTML;
+
+        const printWindow = window.open('', '', 'height=800,width=1000');
+        printWindow.document.write('<html><head><title>Sales Report</title></head><body>');
+        printWindow.document.write('<div style="text-align:center;font-family:sans-serif;color:black;">');
+        printWindow.document.write(printContents);
+        printWindow.document.write('</div></body></html>');
+        printWindow.document.close();
+        printWindow.focus();
+        printWindow.print();
+    }
+});
+</script>
+
 <script src="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.js"></script>
+<!-- html2canvas for capturing HTML -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<!-- jsPDF for generating PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </body>
 </html>
 

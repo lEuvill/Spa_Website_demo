@@ -42,10 +42,19 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
         $stmt = $conn->prepare("DELETE FROM $table WHERE id = ?");
         $stmt->bind_param("i", $id);
         $stmt->execute();
+        $stmt->close();
     }
     
-    // Redirect to maintain filter and search state
-    header("Location: products_dashboard.php?table=$table_type&filter=" . urlencode($filter) . "&search=" . urlencode($search));
+    // Build redirect URL with all parameters
+    $redirect_params = ['table' => $table_type];
+    if ($filter !== 'all') {
+        $redirect_params['filter'] = $filter;
+    }
+    if (!empty($search)) {
+        $redirect_params['search'] = $search;
+    }
+    
+    header("Location: products_dashboard.php?" . http_build_query($redirect_params));
     exit();
 }
 
@@ -101,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_service'])) {
     $name = $_POST['name'];
     $description = $_POST['description'];
     $price = $_POST['price'];
+    $duration = intval($_POST['duration']); // Duration in hours
     $is_active = isset($_POST['is_active']) ? 1 : 0;
     
     $image = $_POST['existing_image'];
@@ -130,8 +140,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_service'])) {
         }
     }
     
-    $stmt = $conn->prepare("UPDATE services SET name = ?, description = ?, price = ?, is_active = ?, image = ? WHERE id = ?");
-    $stmt->bind_param("ssdisi", $name, $description, $price, $is_active, $image, $id);
+    $stmt = $conn->prepare("UPDATE services SET name = ?, description = ?, price = ?, duration = ?, is_active = ?, image = ? WHERE id = ?");
+    $stmt->bind_param("ssdisii", $name, $description, $price, $duration, $is_active, $image, $id);
     $stmt->execute();
     
     header("Location: products_dashboard.php?table=services");
@@ -265,7 +275,8 @@ processLogin($conn);
 
           <div class="hidden md:block">
             <a href="add_products.php">
-              <button class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300">
+              <button class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300"
+                style="width: 196.82px; height: 42.46px;">
                 Add New Product →
               </button>
             </a>
@@ -449,12 +460,14 @@ processLogin($conn);
           <?php endif; ?>
 
           <!-- Submit -->
-          <button 
-            type="submit"
-            class="px-6 py-3 bg-spaGold hover:bg-spaGreen text-white rounded-lg transition duration-300 font-medium"
-          >
-            Filter
-          </button>
+          <?php if ($table_type === 'products'): ?>
+            <button 
+              type="submit"
+              class="px-6 py-3 bg-spaGold hover:bg-spaGreen text-white rounded-lg transition duration-300 font-medium"
+            >
+              Filter
+            </button>
+          <?php endif; ?>
           
           <!-- Toggle Button -->
           <a href="products_dashboard.php?table=<?php echo $table_type === 'products' ? 'services' : 'products'; ?>" 
@@ -536,7 +549,7 @@ processLogin($conn);
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                           </svg>
                         </button>
-                        <a href="products_dashboard.php?table=products&action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                        <a href="products_dashboard.php?table=products&action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo urlencode($filter); ?>&search=<?php echo urlencode($search); ?>" 
                            class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
                            onclick="return confirm('Are you sure you want to delete this product?')"
                            title="Delete">
@@ -569,6 +582,7 @@ processLogin($conn);
               <tr>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Image</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Service</th>
+                <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Duration</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Price</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Status</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Created</th>
@@ -597,6 +611,14 @@ processLogin($conn);
                           <?php echo substr(htmlspecialchars($row['description']), 0, 80) . '...'; ?>
                         </div>
                       <?php endif; ?>
+                    </td>
+                    <td class="px-6 py-4">
+                      <span class="text-sm text-gray-600">
+                        <?php 
+                          $duration = isset($row['duration']) ? $row['duration'] : 1;
+                          echo $duration == 1 ? '1 hour' : $duration . ' hours'; 
+                        ?>
+                      </span>
                     </td>
                     <td class="px-6 py-4">
                       <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['price'], 2); ?></span>
@@ -642,7 +664,7 @@ processLogin($conn);
                 <?php endwhile; ?>
               <?php else: ?>
                 <tr>
-                  <td colspan="6" class="px-6 py-12 text-center text-gray-500">
+                  <td colspan="7" class="px-6 py-12 text-center text-gray-500">
                     <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
                     </svg>
@@ -761,19 +783,26 @@ processLogin($conn);
             <input type="number" name="price" id="edit_service_price" step="0.01" required 
                    class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-spaGold">
           </div>
+          
+          <div>
+            <label class="block text-gray-700 text-sm font-bold mb-2">Duration (hours)</label>
+            <input type="number" name="duration" id="edit_service_duration" min="1" value="1" required 
+                   class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-spaGold">
+            <p class="text-xs text-gray-500 mt-1">Duration in hours (e.g., 1, 2, 3)</p>
+          </div>
+          
+          <div class="flex items-center">
+            <label class="flex items-center cursor-pointer">
+              <input type="checkbox" name="is_active" id="edit_service_is_active" class="mr-2 w-5 h-5 text-spaGold focus:ring-spaGold border-gray-300 rounded">
+              <span class="text-gray-700 text-sm font-bold">Active (Available for booking)</span>
+            </label>
+          </div>
         </div>
         
         <div class="mt-4">
           <label class="block text-gray-700 text-sm font-bold mb-2">Description</label>
           <textarea name="description" id="edit_service_description" rows="3"
                     class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-spaGold"></textarea>
-        </div>
-        
-        <div class="mt-4">
-          <label class="flex items-center cursor-pointer">
-            <input type="checkbox" name="is_active" id="edit_service_is_active" class="mr-2 w-5 h-5 text-spaGold focus:ring-spaGold border-gray-300 rounded">
-            <span class="text-gray-700 text-sm font-bold">Active (Available for booking)</span>
-          </label>
         </div>
         
         <div class="mt-4">
@@ -842,6 +871,7 @@ processLogin($conn);
       document.getElementById('edit_service_name').value = service.name;
       document.getElementById('edit_service_description').value = service.description || '';
       document.getElementById('edit_service_price').value = service.price;
+      document.getElementById('edit_service_duration').value = service.duration || 1;
       document.getElementById('edit_service_existing_image').value = service.image || '';
       
       // Set active checkbox

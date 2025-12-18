@@ -98,9 +98,10 @@ logout_button();
 
           <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
             <div class="hidden md:block">
-              <a href="edit_about.php">
-                <button class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300">
-                  Edit About Us →
+              <button
+              class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300"
+                    style="width: 196.82px; height: 42.44px;">
+                     Edit About Us → 
                 </button>
               </a>
             </div>

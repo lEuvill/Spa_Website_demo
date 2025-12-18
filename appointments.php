@@ -21,8 +21,13 @@ require 'vendor/autoload.php';
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         
 if ($action === 'approve') {
-            // Get appointment details
-            $details_stmt = $conn->prepare("SELECT name, email, service, date, time, service_fee FROM appointments WHERE id = ?");
+            // Get appointment details with service name
+            $details_stmt = $conn->prepare("
+                SELECT a.name, a.email, a.date, a.time, a.service_fee, s.name as service_name, s.duration
+                FROM appointments a
+                LEFT JOIN services s ON a.service = s.id
+                WHERE a.id = ?
+            ");
             $details_stmt->bind_param("i", $id);
             $details_stmt->execute();
             $appointment = $details_stmt->get_result()->fetch_assoc();
@@ -59,6 +64,9 @@ if ($action === 'approve') {
                     $mail->addReplyTo('pamperandrelax@gmail.com', 'Pamper & Relax Spa');
                     $mail->addBCC('pamperandrelax@gmail.com');
 
+                    // Format duration
+                    $duration_text = $appointment['duration'] == 1 ? '1 hour' : $appointment['duration'] . ' hours';
+
                     // Content
                     $mail->isHTML(true);
                     $mail->Subject = 'Appointment Approved - Pamper & Relax Spa';
@@ -91,7 +99,10 @@ if ($action === 'approve') {
                           <div class='details'>
                             <h3 style='color: #0e3f37; margin-top: 0;'>Appointment Details</h3>
                             <div class='detail-row'>
-                              <span class='detail-label'>Service:</span> " . htmlspecialchars($appointment['service']) . "
+                              <span class='detail-label'>Service:</span> " . htmlspecialchars($appointment['service_name']) . "
+                            </div>
+                            <div class='detail-row'>
+                              <span class='detail-label'>Duration:</span> " . $duration_text . "
                             </div>
                             <div class='detail-row'>
                               <span class='detail-label'>Date:</span> " . date('F d, Y', strtotime($appointment['date'])) . "
@@ -120,7 +131,7 @@ if ($action === 'approve') {
                     </html>
                     ";
                     
-                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\nService: " . $appointment['service'] . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: ₱" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
+                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\nService: " . $appointment['service_name'] . "\nDuration: " . $duration_text . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: ₱" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
                     
                     $mail->send();
                 } catch (Exception $e) {
@@ -129,8 +140,13 @@ if ($action === 'approve') {
             }
             
         } elseif ($action === 'reject') {
-            // Get appointment details
-            $details_stmt = $conn->prepare("SELECT name, email, service, date, time FROM appointments WHERE id = ?");
+            // Get appointment details with service name
+            $details_stmt = $conn->prepare("
+                SELECT a.name, a.email, a.date, a.time, s.name as service_name
+                FROM appointments a
+                LEFT JOIN services s ON a.service = s.id
+                WHERE a.id = ?
+            ");
             $details_stmt->bind_param("i", $id);
             $details_stmt->execute();
             $appointment = $details_stmt->get_result()->fetch_assoc();
@@ -199,7 +215,7 @@ if ($action === 'approve') {
                           <div class='details'>
                             <h3 style='color: #0e3f37; margin-top: 0;'>Appointment Details</h3>
                             <div class='detail-row'>
-                              <span class='detail-label'>Service:</span> " . htmlspecialchars($appointment['service']) . "
+                              <span class='detail-label'>Service:</span> " . htmlspecialchars($appointment['service_name']) . "
                             </div>
                             <div class='detail-row'>
                               <span class='detail-label'>Requested Date:</span> " . date('F d, Y', strtotime($appointment['date'])) . "
@@ -225,7 +241,7 @@ if ($action === 'approve') {
                     </html>
                     ";
                     
-                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nWe regret to inform you that your appointment request has been declined.\n\nService: " . $appointment['service'] . "\nRequested Date: " . date('F d, Y', strtotime($appointment['date'])) . "\nRequested Time: " . date('g:i A', strtotime($appointment['time'])) . "\n\nReason: The requested time slot may no longer be available or there may be scheduling conflicts.\n\nWe apologize for any inconvenience.\n\nPamper & Relax Spa";
+                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nWe regret to inform you that your appointment request has been declined.\n\nService: " . $appointment['service_name'] . "\nRequested Date: " . date('F d, Y', strtotime($appointment['date'])) . "\nRequested Time: " . date('g:i A', strtotime($appointment['time'])) . "\n\nReason: The requested time slot may no longer be available or there may be scheduling conflicts.\n\nWe apologize for any inconvenience.\n\nPamper & Relax Spa";
                     
                     $mail->send();
                 } catch (Exception $e) {
@@ -248,20 +264,23 @@ if ($action === 'approve') {
     $filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
     $search = isset($_GET['search']) ? $_GET['search'] : '';
 
-    // Build query
-    $query = "SELECT * FROM appointments WHERE 1=1";
+    // Build query - JOIN with services table to get service name
+    $query = "SELECT a.*, s.name as service_name, s.duration 
+              FROM appointments a 
+              LEFT JOIN services s ON a.service = s.id 
+              WHERE 1=1";
     
     if ($filter !== 'all') {
-        $query .= " AND status = '" . $conn->real_escape_string($filter) . "'";
+        $query .= " AND a.status = '" . $conn->real_escape_string($filter) . "'";
     }
     
     if (!empty($search)) {
-        $query .= " AND (name LIKE '%" . $conn->real_escape_string($search) . "%' 
-                    OR email LIKE '%" . $conn->real_escape_string($search) . "%' 
-                    OR service LIKE '%" . $conn->real_escape_string($search) . "%')";
+        $query .= " AND (a.name LIKE '%" . $conn->real_escape_string($search) . "%' 
+                    OR a.email LIKE '%" . $conn->real_escape_string($search) . "%' 
+                    OR s.name LIKE '%" . $conn->real_escape_string($search) . "%')";
     }
     
-    $query .= " ORDER BY created_at DESC";
+    $query .= " ORDER BY a.created_at DESC";
     
     $result = $conn->query($query);
 
@@ -305,7 +324,7 @@ $current_month_name = date('F Y', strtotime($first_day));
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Appointments Management â€” Pamper & Relax</title>
+  <title>Appointments Management — Pamper & Relax</title>
 
   <!-- Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -372,7 +391,8 @@ logout_button();
       <div class="hidden md:block">
             <a href="index.php#appointment-section">
                 <button
-                    class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300">
+                    class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300"
+                    style="width: 196.82px; height: 42.44px;">
                     Get Appointment →
                 </button>
             </a>
@@ -541,7 +561,12 @@ logout_button();
                       <div class="text-sm text-gray-500"><?php echo htmlspecialchars($row['phone']); ?></div>
                     </td>
                     <td class="px-6 py-4">
-                      <span class="text-sm font-medium text-gray-800"><?php echo htmlspecialchars($row['service']); ?></span>
+                      <span class="text-sm font-medium text-gray-800"><?php echo htmlspecialchars($row['service_name']); ?></span>
+                      <?php if (!empty($row['duration'])): ?>
+                        <div class="text-xs text-gray-500 mt-1">
+                          <?php echo $row['duration'] == 1 ? '1 hour' : $row['duration'] . ' hours'; ?>
+                        </div>
+                      <?php endif; ?>
                     </td>
                     <td class="px-6 py-4">
                       <div class="text-sm text-gray-700"><?php echo date('M d, Y', strtotime($row['date'])); ?></div>
@@ -759,12 +784,20 @@ logout_button();
         </div>
       `;
       
+      // Helper function to convert 24h to 12h format
+      function formatTime(timeString) {
+        const hour = parseInt(timeString.substring(0, 2));
+        const hour12 = hour === 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+        const ampm = hour >= 12 ? 'PM' : 'AM';
+        return `${hour12}:00 ${ampm}`;
+      }
+      
       try {
         const response = await fetch(`get_day_bookings.php?date=${date}`);
         const data = await response.json();
         
-        if (data.bookings && data.bookings.length > 0) {
-          const dateObj = new Date(date);
+        if (data.timeline && data.timeline.length > 0) {
+          const dateObj = new Date(date + 'T00:00:00');
           const formattedDate = dateObj.toLocaleDateString('en-US', { 
             weekday: 'long', 
             year: 'numeric', 
@@ -780,37 +813,51 @@ logout_button();
             <div class="space-y-3">
           `;
           
-          // Create hourly timeline (8 AM to 5 PM)
-          const hours = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'];
-          
-          hours.forEach(hour => {
-            const booking = data.bookings.find(b => b.time.startsWith(hour));
+          // Use the timeline data
+          data.timeline.forEach(slot => {
+            const timeLabel = formatTime(slot.time);
             
-            if (booking) {
+            if (slot.booked) {
               const statusColors = {
                 'pending': 'border-yellow-400 bg-yellow-50',
                 'approved': 'border-green-400 bg-green-50',
                 'rejected': 'border-red-400 bg-red-50'
               };
-              const colorClass = statusColors[booking.status] || 'border-gray-400 bg-gray-50';
+              const colorClass = statusColors[slot.status] || 'border-gray-400 bg-gray-50';
               
-              html += `
-                <div class="timeline-slot border-l-4 ${colorClass} p-3 rounded">
-                  <div class="flex justify-between items-start mb-2">
-                    <div class="font-semibold text-spaGreen">${hour.replace(':00', ':00 ' + (parseInt(hour) < 12 ? 'AM' : 'PM'))}</div>
-                    <span class="text-xs px-2 py-1 rounded-full ${colorClass} capitalize">${booking.status}</span>
+              // Show full details only for starting hour
+              if (slot.is_start) {
+                const duration = slot.duration ? (slot.duration == 1 ? '1 hr' : slot.duration + ' hrs') : '';
+                html += `
+                  <div class="timeline-slot border-l-4 ${colorClass} p-3 rounded">
+                    <div class="flex justify-between items-start mb-2">
+                      <div>
+                        <div class="font-semibold text-spaGreen">${timeLabel}</div>
+                        ${duration ? `<div class="text-xs text-gray-500">${duration}</div>` : ''}
+                      </div>
+                      <span class="text-xs px-2 py-1 rounded-full ${colorClass} capitalize">${slot.status}</span>
+                    </div>
+                    <div class="text-sm">
+                      <div class="font-medium text-gray-800">${slot.name}</div>
+                      <div class="text-gray-600 text-xs">${slot.email}</div>
+                      <div class="text-gray-500 text-xs mt-1">${slot.service}</div>
+                    </div>
                   </div>
-                  <div class="text-sm">
-                    <div class="font-medium text-gray-800">${booking.name}</div>
-                    <div class="text-gray-600">${booking.email}</div>
-                    <div class="text-gray-500 text-xs mt-1">${booking.service}</div>
+                `;
+              } else {
+                // Continuation of previous appointment
+                html += `
+                  <div class="timeline-slot border-l-4 ${colorClass} p-3 rounded opacity-75">
+                    <div class="font-medium text-gray-500">${timeLabel}</div>
+                    <div class="text-xs text-gray-400">↳ Continuing: ${slot.service}</div>
                   </div>
-                </div>
-              `;
+                `;
+              }
             } else {
+              // Available slot
               html += `
                 <div class="timeline-slot border-l-4 border-gray-200 bg-white p-3 rounded opacity-50">
-                  <div class="font-medium text-gray-400">${hour.replace(':00', ':00 ' + (parseInt(hour) < 12 ? 'AM' : 'PM'))}</div>
+                  <div class="font-medium text-gray-400">${timeLabel}</div>
                   <div class="text-xs text-gray-400">Available</div>
                 </div>
               `;

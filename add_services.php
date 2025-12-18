@@ -8,6 +8,7 @@
         $name = $_POST['name'];
         $description = $_POST['description'];
         $price = $_POST['price'];
+        $duration = $_POST['duration'];
         $image = null;
 
         // Handle image upload
@@ -32,8 +33,8 @@
             }
         }
 
-        $stmt = $conn->prepare("INSERT INTO services (name, description, price, image) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("ssds", $name, $description, $price, $image);
+        $stmt = $conn->prepare("INSERT INTO services (name, description, price, duration, image) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssdis", $name, $description, $price, $duration, $image);
         $stmt->execute();
         header("Location: services.php");
         exit();
@@ -163,6 +164,21 @@
                   class="w-full pl-10 pr-4 py-3 rounded-lg border border-spaAccent bg-spaIvory/30 focus:outline-none focus:ring-2 focus:ring-spaGold focus:border-transparent transition"
                 >
               </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-spaGreen font-medium text-sm uppercase tracking-wide">
+                Duration (hours)
+              </label>
+              <input 
+                type="number" 
+                name="duration" 
+                placeholder="1" 
+                min="1"
+                required
+                class="w-full px-4 py-3 rounded-lg border border-spaAccent bg-spaIvory/30 focus:outline-none focus:ring-2 focus:ring-spaGold focus:border-transparent transition"
+              >
+              <p class="text-xs text-gray-500 mt-1">Enter duration in hours (e.g., 1, 2, 3)</p>
             </div>
 
             <div class="space-y-2">

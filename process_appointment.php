@@ -27,18 +27,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $message = trim($_POST['message']);
     $image = null;
 
-    // Fetch service details
-    $service_query = $conn->prepare("SELECT name, price FROM services WHERE id = ?");
+    // Validate required fields
+    if (empty($name) || empty($email) || empty($phone) || empty($date) || empty($time) || empty($service_id)) {
+        echo json_encode(['success' => false, 'message' => 'Please fill in all required fields']);
+        exit();
+    }
+
+    // Fetch service details including duration
+    $service_query = $conn->prepare("SELECT name, price, duration FROM services WHERE id = ?");
     $service_query->bind_param("i", $service_id);
     $service_query->execute();
     $service_result = $service_query->get_result();
     $service_fee = 0;
     $service_name = '';
+    $selected_duration = 1; // Default 1 hour
     
     if ($service_result->num_rows > 0) {
         $service_data = $service_result->fetch_assoc();
         $service_fee = $service_data['price'];
         $service_name = $service_data['name'];
+        $selected_duration = (int)$service_data['duration'];
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Invalid service selected']);
+        exit();
+    }
+
+    // CHECK AVAILABILITY - Consider duration-based conflicts
+    $selected_hour = (int)substr($time, 0, 2);
+    $selected_end_hour = $selected_hour + $selected_duration;
+    
+    // Get all appointments for the selected date (excluding rejected)
+    $check_stmt = $conn->prepare("
+        SELECT a.time, s.duration 
+        FROM appointments a
+        JOIN services s ON a.service = s.id
+        WHERE a.date = ? AND a.status != 'rejected'
+    ");
+    $check_stmt->bind_param("s", $date);
+    $check_stmt->execute();
+    $check_result = $check_stmt->get_result();
+    
+    $is_available = true;
+    while ($row = $check_result->fetch_assoc()) {
+        $booked_start_hour = (int)substr($row['time'], 0, 2);
+        $booked_duration = (int)$row['duration'];
+        $booked_end_hour = $booked_start_hour + $booked_duration;
+        
+        // Check for time overlap
+        // Overlap occurs if:
+        // 1. Selected start time is within an existing appointment
+        // 2. Selected end time is within an existing appointment
+        // 3. Selected appointment completely covers an existing appointment
+        if (($selected_hour >= $booked_start_hour && $selected_hour < $booked_end_hour) ||
+            ($selected_end_hour > $booked_start_hour && $selected_end_hour <= $booked_end_hour) ||
+            ($selected_hour <= $booked_start_hour && $selected_end_hour >= $booked_end_hour)) {
+            $is_available = false;
+            break;
+        }
+    }
+    $check_stmt->close();
+    
+    if (!$is_available) {
+        echo json_encode([
+            'success' => false, 
+            'message' => 'This time slot is not available for a ' . $selected_duration . '-hour service. Please select another time.'
+        ]);
+        exit();
     }
 
     // Handle image upload
@@ -77,12 +131,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Send email confirmation
         $mail = new PHPMailer(true);
         $mail->SMTPOptions = array(
-        'ssl' => array(
-        'verify_peer' => false,
-        'verify_peer_name' => false,
-        'allow_self_signed' => true
-    )
-);
+            'ssl' => array(
+                'verify_peer' => false,
+                'verify_peer_name' => false,
+                'allow_self_signed' => true
+            )
+        );
+        
         try {
             // Server settings
             $mail->isSMTP();
@@ -105,6 +160,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($image) {
                 $mail->addAttachment($image);
             }
+
+            // Format duration display
+            $duration_text = $selected_duration == 1 ? '1 hour' : $selected_duration . ' hours';
 
             // Content
             $mail->isHTML(true);
@@ -135,6 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class='details'>
                             <h3>Appointment Details:</h3>
                             <p><strong>Service:</strong> {$service_name}</p>
+                            <p><strong>Duration:</strong> {$duration_text}</p>
                             <p><strong>Date:</strong> {$date}</p>
                             <p><strong>Time:</strong> {$time}</p>
                             <p><strong>Service Fee:</strong> ₱{$service_fee}</p>
@@ -159,7 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ";
             
             $mail->Body = $emailBody;
-            $mail->AltBody = "Dear {$name},\n\nThank you for booking with Pamper & Relax Spa.\n\nAppointment Details:\nService: {$service_name}\nDate: {$date}\nTime: {$time}\nFee: ₱{$service_fee}\n\nWe will confirm your appointment shortly.";
+            $mail->AltBody = "Dear {$name},\n\nThank you for booking with Pamper & Relax Spa.\n\nAppointment Details:\nService: {$service_name}\nDuration: {$duration_text}\nDate: {$date}\nTime: {$time}\nFee: ₱{$service_fee}\n\nWe will confirm your appointment shortly.";
 
             $mail->send();
             
