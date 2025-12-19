@@ -909,6 +909,22 @@ document.addEventListener('click', function(e) {
         printWindow.print();
     }
 });
+
+//Toast JavaScript
+function showToast() {
+    const toast = document.getElementById('toast-simple');
+    toast.classList.remove('hidden');
+
+    // auto-hide after 3 seconds
+    setTimeout(() => {
+        hideToast();
+    }, 3000);
+}
+
+function hideToast() {
+    const toast = document.getElementById('toast-simple');
+    toast.classList.add('hidden');
+}
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.js"></script>
@@ -916,6 +932,24 @@ document.addEventListener('click', function(e) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <!-- jsPDF for generating PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<!-- Simple Toast IDK HOW IT WORKS -->
+    <div
+        id="toast-simple"
+        class="fixed bottom-5 right-5 hidden flex items-center w-full max-w-sm p-4
+         !bg-spaWhite !opacity-100
+         rounded-lg shadow-xl border border-spaAccent z-50"
+        role="alert"
+    >
+        <svg class="w-5 h-5 text-fg-brand" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="m12 18-7 3 7-18 7 18-7-3Zm0 0v-5"/>
+          <div class="ms-2.5 text-sm border-s border-default ps-3.5 text-black">
+            Reports downloaded successfully!
+          </div>
+        </svg>
+        <button type="button" class="ms-auto h-8 w-8" onclick="hideToast()">✕</button>
+    </div>
 </body>
 </html>
 

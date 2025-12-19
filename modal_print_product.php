@@ -83,7 +83,8 @@ async function printModalPdf() {
     const yOffset = (pdfHeight - imgHeight) / 2;
     pdf.addImage(imgData, 'JPEG', 0, yOffset > 0 ? yOffset : 0, pdfWidth, imgHeight);
 
-    pdf.save('sales-report.pdf');
+    pdf.save('sales-report-product.pdf');
+    showToast();
 
     container.remove();
 }
