@@ -664,6 +664,7 @@ logout_button();
                     </span>
                 </button>
             </div>
+          <?php include 'modal_print_service.php'; ?>
         </div>
 
         <!-- Modal Container (this is where the modal will be injected) -->
