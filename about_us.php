@@ -506,19 +506,7 @@ logout_button();
     </section>
   </main>
 
-  <footer class="bg-spaGreen text-white">
-    <div class="max-w-6xl mx-auto px-8 md:px-12 py-16 grid md:grid-cols-3 gap-8">
-      <img src="assets/logo/Pamper Website Logo250x100.png" alt="Pamper & Relax Logo" class="h-14">
-      <div>
-        <h4 class="font-semibold mb-3">About</h4>
-        <ul class="space-y-1 text-sm opacity-80">
-          <li><a href="about_us.php" class="hover:text-spaGold">About Us</a></li>
-          <li><a href="about_us.php" class="hover:text-spaGold">Contact Us</a></li>
-          <li><a href="about_us.php" class="hover:text-spaGold">location</a></li>
-        </ul>
-      </div>
-    </div>
-  </footer>
+  <?php render_footer(); ?>
 
   <?php login_modal(); ?>
 </body>

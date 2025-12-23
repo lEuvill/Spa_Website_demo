@@ -226,7 +226,12 @@ $conn->close();
                     Last updated: <span><?php echo date('M j, Y \a\t g:i A'); ?></span>
                 </div>
                 <div class="flex space-x-3">
-                    
+                    <button 
+                        type="button"
+                        class="px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 transition font-medium rounded-lg text-sm"
+                        onclick="printModalServicePdf()">
+                        Print
+                    </button>
                     <button onclick="closeModal()" type="button" class="px-4 py-2 text-white bg-spaGreen hover:bg-spaGold transition font-medium rounded-lg text-sm">
                         Close
                     </button>

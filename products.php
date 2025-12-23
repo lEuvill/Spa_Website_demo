@@ -596,17 +596,7 @@ logout_button();
     </section>
   </main>
 
-  <footer class="bg-spaGreen text-white">
-    <div class="max-w-6xl mx-auto px-8 md:px-12 py-16 grid md:grid-cols-3 gap-8">
-      <img src="assets/logo/Pamper Website Logo250x100.png" alt="Pamper & Relax Logo" class="h-14">
-      <div>
-        <h4 class="font-semibold mb-3">About</h4>
-        <ul class="space-y-1 text-sm opacity-80">
-          <li>About Us</li><li>Contacts</li><li>Locations</li>
-        </ul>
-      </div>
-    </div>
-  </footer>
+  <?php render_footer(); ?>
 
   <script>
     function toggleCart() {

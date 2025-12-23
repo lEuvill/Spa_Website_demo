@@ -532,7 +532,7 @@ logout_button();
       <!-- Desktop CTA -->
       <div class="hidden md:block">
             <a href="sales_service.php">
-                 <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300 flex items-center justify-center" style="width: 196.82px; height: 42.46px;">
+                 <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300" style="width: 191.91px; height: 42px;">
                 
                     Get Services →
                 </button>
@@ -876,17 +876,7 @@ logout_button();
     </div>
   </main>
 
-  <footer class="bg-spaGreen text-white">
-    <div class="max-w-6xl mx-auto px-8 md:px-12 py-16 grid md:grid-cols-3 gap-8">
-      <img src="assets/logo/Pamper Website Logo250x100.png" alt="Pamper & Relax Logo" class="h-14">
-      <div>
-        <h4 class="font-semibold mb-3">About</h4>
-        <ul class="space-y-1 text-sm opacity-80">
-          <li>About Us</li><li>Contacts</li><li>Locations</li>
-        </ul>
-      </div>
-    </div>
-  </footer>
+  <?php render_footer(); ?>
 
 <script>
 document.addEventListener('click', function(e) {
@@ -909,6 +899,22 @@ document.addEventListener('click', function(e) {
         printWindow.print();
     }
 });
+
+//Toast JavaScript
+function showToast() {
+    const toast = document.getElementById('toast-simple');
+    toast.classList.remove('hidden');
+
+    // auto-hide after 3 seconds
+    setTimeout(() => {
+        hideToast();
+    }, 3000);
+}
+
+function hideToast() {
+    const toast = document.getElementById('toast-simple');
+    toast.classList.add('hidden');
+}
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.js"></script>
@@ -916,6 +922,24 @@ document.addEventListener('click', function(e) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <!-- jsPDF for generating PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<!-- Simple Toast IDK HOW IT WORKS -->
+    <div
+        id="toast-simple"
+        class="fixed bottom-5 right-5 hidden flex items-center w-full max-w-sm p-4
+         !bg-spaWhite !opacity-100
+         rounded-lg shadow-xl border border-spaAccent z-50"
+        role="alert"
+    >
+        <svg class="w-5 h-5 text-fg-brand" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="m12 18-7 3 7-18 7 18-7-3Zm0 0v-5"/>
+          <div class="ms-2.5 text-sm border-s border-default ps-3.5 text-black">
+            Reports downloaded successfully!
+          </div>
+        </svg>
+        <button type="button" class="ms-auto h-8 w-8" onclick="hideToast()">✕</button>
+    </div>
 </body>
 </html>
 
