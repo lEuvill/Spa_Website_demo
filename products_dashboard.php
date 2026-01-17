@@ -24,25 +24,62 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
     $search = isset($_GET['search']) ? $_GET['search'] : '';
     
     if ($action === 'delete') {
-        // Get image path before deleting
         $table = $table_type === 'services' ? 'services' : 'products';
-        $img_query = $conn->prepare("SELECT image FROM $table WHERE id = ?");
-        $img_query->bind_param("i", $id);
-        $img_query->execute();
-        $img_result = $img_query->get_result();
+        $can_delete = true;
+        $error_message = '';
         
-        if ($img_row = $img_result->fetch_assoc()) {
-            // Delete image file if exists
-            if (!empty($img_row['image']) && file_exists($img_row['image'])) {
-                unlink($img_row['image']);
+        // Check for foreign key dependencies before deleting
+        if ($table === 'products') {
+            // Check if product is used in order_items
+            $check_stmt = $conn->prepare("SELECT COUNT(*) as count FROM order_items WHERE product_id = ?");
+            $check_stmt->bind_param("i", $id);
+            $check_stmt->execute();
+            $check_result = $check_stmt->get_result();
+            $check_row = $check_result->fetch_assoc();
+            $check_stmt->close();
+            
+            if ($check_row['count'] > 0) {
+                $can_delete = false;
+                $error_message = "Cannot delete this product because it has been used in {$check_row['count']} order(s). Consider marking it as inactive instead.";
+            }
+        } elseif ($table === 'services') {
+            // Check if service is used in order_items or bookings
+            $check_stmt = $conn->prepare("SELECT COUNT(*) as count FROM order_items WHERE service_id = ?");
+            $check_stmt->bind_param("i", $id);
+            $check_stmt->execute();
+            $check_result = $check_stmt->get_result();
+            $check_row = $check_result->fetch_assoc();
+            $check_stmt->close();
+            
+            if ($check_row['count'] > 0) {
+                $can_delete = false;
+                $error_message = "Cannot delete this service because it has been used in {$check_row['count']} order(s). Consider marking it as inactive instead.";
             }
         }
         
-        // Delete record
-        $stmt = $conn->prepare("DELETE FROM $table WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
+        if ($can_delete) {
+            // Get image path before deleting
+            $img_query = $conn->prepare("SELECT image FROM $table WHERE id = ?");
+            $img_query->bind_param("i", $id);
+            $img_query->execute();
+            $img_result = $img_query->get_result();
+            
+            if ($img_row = $img_result->fetch_assoc()) {
+                // Delete image file if exists
+                if (!empty($img_row['image']) && file_exists($img_row['image'])) {
+                    unlink($img_row['image']);
+                }
+            }
+            
+            // Delete record
+            $stmt = $conn->prepare("DELETE FROM $table WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+            $stmt->close();
+        } else {
+            // Store error in session to display
+            $_SESSION['delete_error'] = $error_message;
+        }
     }
     
     // Build redirect URL with all parameters
@@ -218,6 +255,13 @@ if ($table_type === 'products') {
     $stats_result = $conn->query($stats_query);
     $stats = $stats_result->fetch_assoc();
 }
+
+// Check for delete error message
+$delete_error = '';
+if (isset($_SESSION['delete_error'])) {
+    $delete_error = $_SESSION['delete_error'];
+    unset($_SESSION['delete_error']);
+}
 ?>
 
 <!doctype html>
@@ -289,6 +333,24 @@ processLogin($conn);
   <main class="pt-24 pb-16 min-h-screen">
     <div class="max-w-7xl mx-auto px-6 lg:px-12">
       
+      <!-- Error Alert -->
+      <?php if (!empty($delete_error)): ?>
+      <div class="mb-6 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative" role="alert">
+        <div class="flex items-center">
+          <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span class="font-medium">Delete Failed:</span>
+          <span class="ml-1"><?php echo htmlspecialchars($delete_error); ?></span>
+        </div>
+        <button onclick="this.parentElement.remove()" class="absolute top-0 bottom-0 right-0 px-4 py-3">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <?php endif; ?>
+
       <!-- Header -->
       <div class="text-center mb-12">
         <p class="text-spaGold uppercase tracking-widest text-sm font-medium mb-3">

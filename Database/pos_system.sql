@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 13, 2025 at 01:50 PM
+-- Generation Time: Dec 30, 2025 at 03:44 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -36,17 +36,6 @@ CREATE TABLE `about_us` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `about_us`
---
-
-INSERT INTO `about_us` (`id`, `section`, `title`, `content`, `image`, `created_at`, `updated_at`) VALUES
-(1, 'hero', 'About Pamper & Relax Spa', 'Welcome to Pamper & Relax Spa, where tranquility meets luxury. We are dedicated to providing you with an exceptional spa experience.', NULL, '2025-12-13 12:14:10', '2025-12-13 12:14:10'),
-(2, 'mission', 'Our Mission', 'To provide a sanctuary where our guests can escape the stresses of daily life and rejuvenate their body, mind, and spirit through exceptional spa services.', NULL, '2025-12-13 12:14:10', '2025-12-13 12:14:10'),
-(3, 'vision', 'Our Vision', 'To be the premier wellness destination, recognized for our commitment to excellence, innovation, and personalized care.', NULL, '2025-12-13 12:14:10', '2025-12-13 12:14:10'),
-(4, 'story', 'Our Story', 'Founded with a passion for wellness and relaxation, Pamper & Relax Spa has been serving our community for years. Our journey began with a simple belief: everyone deserves a moment of peace and self-care.', NULL, '2025-12-13 12:14:10', '2025-12-13 12:14:10'),
-(5, 'location', 'Visit Us', 'Find us at our convenient location', '', '2025-12-13 12:28:46', '2025-12-13 12:32:05');
 
 -- --------------------------------------------------------
 
@@ -85,13 +74,6 @@ CREATE TABLE `contact_form_settings` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `contact_form_settings`
---
-
-INSERT INTO `contact_form_settings` (`id`, `heading`, `subheading`, `description`, `recipient_email`, `success_message`, `updated_at`) VALUES
-(1, 'Get In Touch', 'Contact Us', 'Have questions? We\'d love to hear from you.', 'pamperandrelax@gmail.com', 'Thank you for contacting us! We will get back to you shortly.', '2025-12-13 12:35:01');
-
 -- --------------------------------------------------------
 
 --
@@ -108,16 +90,6 @@ CREATE TABLE `contact_info` (
   `is_active` tinyint(1) DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `contact_info`
---
-
-INSERT INTO `contact_info` (`id`, `type`, `label`, `value`, `icon`, `display_order`, `is_active`, `created_at`) VALUES
-(1, 'phone', 'Main Phone', '+63 123 456 7890', 'phone', 1, 1, '2025-12-13 12:28:46'),
-(2, 'email', 'Email Address', 'pamperandrelax@gmail.com', 'email', 2, 1, '2025-12-13 12:28:46'),
-(3, 'address', 'Main Location', '123 Spa Street, Relaxation City', 'location', 3, 1, '2025-12-13 12:28:46'),
-(4, 'hours', 'Business Hours', 'Mon-Sat: 9AM-8PM, Sun: 10AM-6PM', 'clock', 4, 1, '2025-12-13 12:28:46');
 
 -- --------------------------------------------------------
 
@@ -222,14 +194,6 @@ CREATE TABLE `roles` (
   `password_hash` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `roles`
---
-
-INSERT INTO `roles` (`role_id`, `role_name`, `description`, `username`, `password_hash`) VALUES
-(5, 'admin', 'Administrator with full access', 'admin', 'admin123'),
-(6, 'user', 'Regular user with basic access', 'user', '');
-
 -- --------------------------------------------------------
 
 --
@@ -243,7 +207,8 @@ CREATE TABLE `services` (
   `price` decimal(10,2) NOT NULL,
   `is_active` tinyint(1) DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `image` varchar(255) DEFAULT NULL
+  `image` varchar(255) DEFAULT NULL,
+  `duration` int(11) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -262,13 +227,6 @@ CREATE TABLE `team_members` (
   `is_active` tinyint(1) DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `team_members`
---
-
-INSERT INTO `team_members` (`id`, `name`, `position`, `bio`, `image`, `display_order`, `is_active`, `created_at`) VALUES
-(2, 'Niel', 'CEO', '', 'uploads/team/693d5b6d1aa3f.png', 0, 1, '2025-12-13 12:26:21');
 
 --
 -- Indexes for dumped tables
@@ -358,7 +316,7 @@ ALTER TABLE `team_members`
 -- AUTO_INCREMENT for table `about_us`
 --
 ALTER TABLE `about_us`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `appointments`
@@ -370,13 +328,13 @@ ALTER TABLE `appointments`
 -- AUTO_INCREMENT for table `contact_form_settings`
 --
 ALTER TABLE `contact_form_settings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `contact_info`
 --
 ALTER TABLE `contact_info`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `contact_messages`
@@ -412,7 +370,7 @@ ALTER TABLE `products`
 -- AUTO_INCREMENT for table `roles`
 --
 ALTER TABLE `roles`
-  MODIFY `role_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `role_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `services`
@@ -424,7 +382,7 @@ ALTER TABLE `services`
 -- AUTO_INCREMENT for table `team_members`
 --
 ALTER TABLE `team_members`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- Constraints for dumped tables
