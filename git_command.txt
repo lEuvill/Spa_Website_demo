@@ -1,0 +1,15 @@
+git fetch --all                  - pull all code in github repository
+git pull origin name_of_branch   - pull updated code of that specific branch
+
+git stash -u       - keep your code temporarily hidden/saved
+git stash pop      - reveal your hidden stash
+
+
+
+git add .                                    - first step to upload
+git commit -m " added git command.txt "      - commit all the added files
+git push origin maki_003                     - uploads/push the updated files
+
+
+git checkout -b maki_004                     - creates new branch
+git checkout maki_004                        - switch branch
