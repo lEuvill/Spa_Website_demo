@@ -63,10 +63,10 @@ processLogin($conn);
         $approval_rate = $stats['total'] > 0 ? round(($stats['approved'] / $stats['total']) * 100, 1) : 0;
         
         // Format amounts
-        $stats['pending_amount_formatted'] = '₱' . number_format($stats['pending_amount'] ?? 0, 2);
-        $stats['approved_amount_formatted'] = '₱' . number_format($stats['approved_amount'] ?? 0, 2);
-        $stats['rejected_amount_formatted'] = '₱' . number_format($stats['rejected_amount'] ?? 0, 2);
-        $stats['total_revenue_formatted'] = '₱' . number_format($total_revenue, 2);
+        $stats['pending_amount_formatted'] = 'â‚±' . number_format($stats['pending_amount'] ?? 0, 2);
+        $stats['approved_amount_formatted'] = 'â‚±' . number_format($stats['approved_amount'] ?? 0, 2);
+        $stats['rejected_amount_formatted'] = 'â‚±' . number_format($stats['rejected_amount'] ?? 0, 2);
+        $stats['total_revenue_formatted'] = 'â‚±' . number_format($total_revenue, 2);
         $stats['approval_rate'] = $approval_rate;
         $stats['date_from'] = $start_date;
         $stats['date_to'] = $end_date;
@@ -321,7 +321,7 @@ window.closeModal = function() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Sales Management â€” Pamper & Relax</title>
+  <title>Sales Management – Pamper & Relax</title>
 
 <!-- Date and Time --> 
   <link href="https://cdn.jsdelivr.net/npm/flowbite@2.5.1/dist/flowbite.min.css" rel="stylesheet" />
@@ -405,12 +405,12 @@ window.closeModal = function() {
                 document.getElementById('approved-count').textContent = data.approved || '0';
                 document.getElementById('rejected-count').textContent = data.rejected || '0';
                 
-                document.getElementById('pending-total').textContent = data.pending_amount_formatted || '₱0.00';
-                document.getElementById('approved-total').textContent = data.approved_amount_formatted || '₱0.00';
-                document.getElementById('rejected-total').textContent = data.rejected_amount_formatted || '₱0.00';
+                document.getElementById('pending-total').textContent = data.pending_amount_formatted || 'â‚±0.00';
+                document.getElementById('approved-total').textContent = data.approved_amount_formatted || 'â‚±0.00';
+                document.getElementById('rejected-total').textContent = data.rejected_amount_formatted || 'â‚±0.00';
                 
                 document.getElementById('approval-rate').textContent = data.approval_rate + '%';
-                document.getElementById('total-revenue').textContent = data.total_revenue_formatted || '₱0.00';
+                document.getElementById('total-revenue').textContent = data.total_revenue_formatted || 'â‚±0.00';
                 
                 // Update timestamp
                 document.getElementById('last-updated').textContent = new Date().toLocaleString();
@@ -489,7 +489,7 @@ logout_button();
             <a href="#appointment-section">
                  <button class="border bg-spaGold border-spaGold text-white rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300" style="width: 191.91px; height: 42px;">
                 
-                    Get Sales →
+                    Get Sales â†’
                 </button>
             </a>
       </div>
@@ -633,7 +633,7 @@ logout_button();
       <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Pending Total ₱</p>
+              <p class="text-sm text-gray-600 uppercase tracking-wide">Pending Total â‚±</p>
               <p class="text-3xl font-bold text-yellow-600 mt-1"><?php echo $stats['pending_amount']; ?></p>
             </div>
             <div class="bg-yellow-50 rounded-full p-3">
@@ -647,7 +647,7 @@ logout_button();
         <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Approved Total ₱</p>
+              <p class="text-sm text-gray-600 uppercase tracking-wide">Approved Total â‚±</p>
               <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $stats['approved_amount']; ?></p>
             </div>
             <div class="bg-green-50 rounded-full p-3">
@@ -661,7 +661,7 @@ logout_button();
         <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Rejected Total ₱</p>
+              <p class="text-sm text-gray-600 uppercase tracking-wide">Rejected Total â‚±</p>
               <p class="text-3xl font-bold text-red-600 mt-1"><?php echo $stats['rejected_amount']; ?></p>
             </div>
             <div class="bg-red-50 rounded-full p-3">
@@ -749,7 +749,7 @@ logout_button();
                       <div class="text-sm text-gray-700"><?php echo date('M d, Y', strtotime($row['created_at'])); ?></div>
                     </td>
                     <td class="px-6 py-4">
-                      <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['total_amount'], 2); ?></span>
+                      <span class="text-sm font-semibold text-spaGreen">â‚±<?php echo number_format($row['total_amount'], 2); ?></span>
                     </td>
                     <td class="px-6 py-4">
                       <?php

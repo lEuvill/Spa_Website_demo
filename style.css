@@ -1,4 +1,5 @@
 .nav-blur {
+    -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     background-color: rgba(14, 63, 55, 0.92);
   }
@@ -18,5 +19,23 @@
     box-shadow: 0 10px 25px rgba(14,63,55,0.12); /* shadow-md-like */
     transform: scale(1.02);
   }
+/* ===============================
+   CLICK-BLOCKER SAFETY FIX
+   =============================== */
 
-  
+/* Only force hidden on modals to prevent click-blocking */
+#loginModal.hidden,
+#qrModal.hidden {
+  display: none !important;
+  pointer-events: none;
+}
+
+/* Prevent fixed header from blocking clicks */
+header {
+  pointer-events: auto;
+}
+
+/* Offset content for fixed header */
+main {
+  padding-top: 4rem; /* h-16 header */
+}

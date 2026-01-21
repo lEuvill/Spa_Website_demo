@@ -158,8 +158,8 @@ try {
     unset($_SESSION['cart']);
     
     $message = $email_result['success'] 
-        ? '✓ Order placed successfully! Confirmation email sent. Order #' . $order_id
-        : '✓ Order placed successfully! Order #' . $order_id . ' (Email: ' . $email_result['error'] . ')';
+        ? 'âœ“ Order placed successfully! Confirmation email sent. Order #' . $order_id
+        : 'âœ“ Order placed successfully! Order #' . $order_id . ' (Email: ' . $email_result['error'] . ')';
     
     echo json_encode([
         'success' => true, 
@@ -196,7 +196,7 @@ function sendOrderConfirmationEmail($order_id, $name, $email, $order_items, $tot
         $mail->Host       = 'smtp.gmail.com';
         $mail->SMTPAuth   = true;
           $mail->Username   = 'joshuapantas.devs@gmail.com'; // Your Gmail address
-            $mail->Password   = 'kiyl ketg anes kwrk';      // ⚠️ CHANGE THIS (16-char App Password)
+            $mail->Password   = 'kiyl ketg anes kwrk';      // âš ï¸ CHANGE THIS (16-char App Password)
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port       = 587;
         $mail->SMTPOptions = array(
@@ -342,9 +342,9 @@ function sendOrderConfirmationEmail($order_id, $name, $email, $order_items, $tot
                     
                     <div class='info-text'>
                         <strong>What's Next?</strong><br>
-                        • We're reviewing your payment proof<br>
-                        • You'll receive a confirmation call/text within 24 hours<br>
-                        • Your order will be prepared and shipped once payment is verified
+                        â€¢ We're reviewing your payment proof<br>
+                        â€¢ You'll receive a confirmation call/text within 24 hours<br>
+                        â€¢ Your order will be prepared and shipped once payment is verified
                     </div>
                     
                     <p>If you have any questions about your order, please don't hesitate to contact us.</p>
@@ -352,7 +352,7 @@ function sendOrderConfirmationEmail($order_id, $name, $email, $order_items, $tot
                 
                 <div class='footer'>
                     <p><strong>Pamper & Relax Spa</strong></p>
-                    <p>© " . date('Y') . " All rights reserved.</p>
+                    <p>Â© " . date('Y') . " All rights reserved.</p>
                     <p style='font-size: 12px; margin-top: 10px;'>This is an automated message, please do not reply to this email.</p>
                 </div>
             </div>

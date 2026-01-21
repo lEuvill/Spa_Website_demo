@@ -1,11 +1,23 @@
 <?php
+// ADD THESE LINES AT THE TOP OF appointments.php (after line 4)
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+// Include reference for admin check
+require_once 'reference.php';
+
+// Protect admin-only page
+requireAdmin();
+
 // Include PHPMailer
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
+
+require 'vendor/autoload.php';
+
+// ... rest of appointments.php code ...
 
 require 'vendor/autoload.php';
 
@@ -100,7 +112,7 @@ if ($action === 'approve') {
                               <span class='detail-label'>Time:</span> " . date('g:i A', strtotime($appointment['time'])) . "
                             </div>
                             <div class='detail-row'>
-                              <span class='detail-label'>Fee:</span> ₱" . number_format($appointment['service_fee'], 2) . "
+                              <span class='detail-label'>Fee:</span> â‚±" . number_format($appointment['service_fee'], 2) . "
                             </div>
                           </div>
                           
@@ -120,7 +132,7 @@ if ($action === 'approve') {
                     </html>
                     ";
                     
-                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\nService: " . $appointment['service'] . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: ₱" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
+                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\nService: " . $appointment['service'] . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: â‚±" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
                     
                     $mail->send();
                 } catch (Exception $e) {
@@ -249,7 +261,11 @@ if ($action === 'approve') {
     $search = isset($_GET['search']) ? $_GET['search'] : '';
 
     // Build query
-    $query = "SELECT * FROM appointments WHERE 1=1";
+    $query = "SELECT a.*, t.name AS therapist_name 
+          FROM appointments a 
+          LEFT JOIN therapists t ON a.therapist_id = t.id 
+          WHERE 1=1";
+
     
     if ($filter !== 'all') {
         $query .= " AND status = '" . $conn->real_escape_string($filter) . "'";
@@ -305,7 +321,7 @@ $current_month_name = date('F Y', strtotime($first_day));
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Appointments Management â€” Pamper & Relax</title>
+  <title>Appointments Management – Pamper & Relax</title>
 
   <!-- Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -373,7 +389,7 @@ logout_button();
             <a href="index.php#appointment-section">
                 <button
                     class="border bg-spaGold border-spaGold text-white px-5 py-2 rounded-md font-medium hover:bg-white hover:text-spaGold hover:border-spaGold transition duration-300">
-                    Get Appointment →
+                    Get Appointment â†’
                 </button>
             </a>
       </div>
@@ -521,102 +537,131 @@ logout_button();
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Fee</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Payment Proof</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Status</th>
+                <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Therapist</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-spaAccent/30">
-              <?php if ($result->num_rows > 0): ?>
-                <?php while($row = $result->fetch_assoc()): ?>
-                  <tr class="hover:bg-spaIvory/50 transition">
-                    <td class="px-6 py-4">
-                      <div class="font-medium text-spaGreen"><?php echo htmlspecialchars($row['name']); ?></div>
-                      <?php if (!empty($row['message'])): ?>
-                        <div class="text-xs text-gray-500 mt-1" title="<?php echo htmlspecialchars($row['message']); ?>">
-                          <?php echo substr(htmlspecialchars($row['message']), 0, 30) . '...'; ?>
-                        </div>
-                      <?php endif; ?>
-                    </td>
-                    <td class="px-6 py-4">
-                      <div class="text-sm text-gray-700"><?php echo htmlspecialchars($row['email']); ?></div>
-                      <div class="text-sm text-gray-500"><?php echo htmlspecialchars($row['phone']); ?></div>
-                    </td>
-                    <td class="px-6 py-4">
-                      <span class="text-sm font-medium text-gray-800"><?php echo htmlspecialchars($row['service']); ?></span>
-                    </td>
-                    <td class="px-6 py-4">
-                      <div class="text-sm text-gray-700"><?php echo date('M d, Y', strtotime($row['date'])); ?></div>
-                      <div class="text-sm text-gray-500"><?php echo date('g:i A', strtotime($row['time'])); ?></div>
-                    </td>
-                    <td class="px-6 py-4">
-                      <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['service_fee'], 2); ?></span>
-                    </td>
-                    <td class="px-6 py-4">
-                      <?php if(!empty($row['image']) && file_exists($row['image'])): ?>
-                        <a href="<?php echo $row['image']; ?>" target="_blank" class="inline-block">
-                          <img src="<?php echo $row['image']; ?>" alt="Payment Proof" class="w-16 h-16 object-cover rounded-lg border-2 border-spaGold hover:scale-110 transition cursor-pointer">
-                        </a>
-                      <?php else: ?>
-                        <span class="text-xs text-gray-400 italic">No proof</span>
-                      <?php endif; ?>
-                    </td>
-                    <td class="px-6 py-4">
-                      <?php
-                        $status = $row['status'];
-                        $status_colors = [
-                          'pending' => 'bg-yellow-100 text-yellow-800 border-yellow-300',
-                          'approved' => 'bg-green-100 text-green-800 border-green-300',
-                          'rejected' => 'bg-red-100 text-red-800 border-red-300'
-                        ];
-                        $color_class = $status_colors[$status] ?? 'bg-gray-100 text-gray-800 border-gray-300';
-                      ?>
-                      <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold border <?php echo $color_class; ?>">
-                        <?php echo ucfirst($status); ?>
-                      </span>
-                    </td>
-                    <td class="px-6 py-4">
-                      <div class="flex items-center space-x-2">
-                        <?php if ($status === 'pending'): ?>
-                          <a href="appointments.php?action=approve&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
-                             class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
-                             onclick="return confirm('Approve this appointment?')"
-                             title="Approve">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                            </svg>
-                          </a>
-                          <a href="appointments.php?action=reject&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
-                             class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
-                             onclick="return confirm('Reject this appointment?')"
-                             title="Reject">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
-                          </a>
-                        <?php endif; ?>
-                        <a href="appointments.php?action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
-                           class="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
-                           onclick="return confirm('Are you sure you want to delete this appointment?')"
-                           title="Delete">
-                          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                          </svg>
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-                <?php endwhile; ?>
-              <?php else: ?>
-                <tr>
-                  <td colspan="8" class="px-6 py-12 text-center text-gray-500">
-                    <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                    </svg>
-                    <p class="text-lg font-medium">No appointments found</p>
-                    <p class="text-sm mt-1">Try adjusting your filters or search terms</p>
-                  </td>
-                </tr>
-              <?php endif; ?>
-            </tbody>
+          <tbody class="divide-y divide-spaAccent/30">
+  <?php if ($result->num_rows > 0): ?>
+    <?php while($row = $result->fetch_assoc()): ?>
+      <tr class="hover:bg-spaIvory/50 transition">
+
+        <!-- Client -->
+        <td class="px-6 py-4">
+          <div class="font-medium text-spaGreen"><?php echo htmlspecialchars($row['name']); ?></div>
+          <?php if (!empty($row['message'])): ?>
+            <div class="text-xs text-gray-500 mt-1" title="<?php echo htmlspecialchars($row['message']); ?>">
+              <?php echo substr(htmlspecialchars($row['message']), 0, 30) . '...'; ?>
+            </div>
+          <?php endif; ?>
+        </td>
+
+        <!-- Contact -->
+        <td class="px-6 py-4">
+          <div class="text-sm text-gray-700"><?php echo htmlspecialchars($row['email']); ?></div>
+          <div class="text-sm text-gray-500"><?php echo htmlspecialchars($row['phone']); ?></div>
+        </td>
+
+        <!-- Service -->
+        <td class="px-6 py-4">
+          <span class="text-sm font-medium text-gray-800"><?php echo htmlspecialchars($row['service']); ?></span>
+        </td>
+
+        <!-- Date & Time -->
+        <td class="px-6 py-4">
+          <div class="text-sm text-gray-700"><?php echo date('M d, Y', strtotime($row['date'])); ?></div>
+          <div class="text-sm text-gray-500"><?php echo date('g:i A', strtotime($row['time'])); ?></div>
+        </td>
+
+        <!-- Fee -->
+        <td class="px-6 py-4">
+          <span class="text-sm font-semibold text-spaGreen">â‚±<?php echo number_format($row['service_fee'], 2); ?></span>
+        </td>
+
+        <!-- Payment Proof -->
+        <td class="px-6 py-4">
+          <?php if(!empty($row['image']) && file_exists($row['image'])): ?>
+            <a href="<?php echo $row['image']; ?>" target="_blank" class="inline-block">
+              <img src="<?php echo $row['image']; ?>" alt="Payment Proof" class="w-16 h-16 object-cover rounded-lg border-2 border-spaGold hover:scale-110 transition cursor-pointer">
+            </a>
+          <?php else: ?>
+            <span class="text-xs text-gray-400 italic">No proof</span>
+          <?php endif; ?>
+        </td>
+
+        <!-- Status -->
+        <td class="px-6 py-4">
+          <?php
+            $status = $row['status'];
+            $status_colors = [
+              'pending' => 'bg-yellow-100 text-yellow-800 border-yellow-300',
+              'approved' => 'bg-green-100 text-green-800 border-green-300',
+              'rejected' => 'bg-red-100 text-red-800 border-red-300'
+            ];
+            $color_class = $status_colors[$status] ?? 'bg-gray-100 text-gray-800 border-gray-300';
+          ?>
+          <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold border <?php echo $color_class; ?>">
+            <?php echo ucfirst($status); ?>
+          </span>
+        </td>
+
+        <!-- Therapist -->
+        <td class="px-6 py-4">
+          <span class="text-sm text-gray-700">
+            <?php 
+              echo $row['therapist_name'] 
+                   ? htmlspecialchars($row['therapist_name']) 
+                   : '<span class="text-gray-400 italic">Any Available</span>'; 
+            ?>
+          </span>
+        </td>
+
+        <!-- Actions -->
+        <td class="px-6 py-4">
+          <div class="flex items-center space-x-2">
+            <?php if ($status === 'pending'): ?>
+              <a href="appointments.php?action=approve&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                 class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
+                 onclick="return confirm('Approve this appointment?')"
+                 title="Approve">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                </svg>
+              </a>
+              <a href="appointments.php?action=reject&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                 class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
+                 onclick="return confirm('Reject this appointment?')"
+                 title="Reject">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </a>
+            <?php endif; ?>
+            <a href="appointments.php?action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+               class="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
+               onclick="return confirm('Are you sure you want to delete this appointment?')"
+               title="Delete">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </a>
+          </div>
+        </td>
+
+      </tr>
+    <?php endwhile; ?>
+  <?php else: ?>
+    <tr>
+      <td colspan="9" class="px-6 py-12 text-center text-gray-500">
+        <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        <p class="text-lg font-medium">No appointments found</p>
+        <p class="text-sm mt-1">Try adjusting your filters or search terms</p>
+      </td>
+    </tr>
+  <?php endif; ?>
+</tbody>
           </table>
         </div>
       </div>

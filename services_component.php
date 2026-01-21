@@ -1,6 +1,12 @@
 <?php
-// Fetch active services
-$services_query = $conn->query("SELECT * FROM services WHERE is_active = 1 ORDER BY id DESC");
+// Fetch active services - with error checking
+$services_query = null;
+if (isset($conn) && $conn) {
+    $services_query = $conn->query("SELECT * FROM services WHERE is_active = 1 ORDER BY id DESC");
+    if (!$services_query) {
+        error_log("Services query failed: " . $conn->error);
+    }
+}
 ?>
 
 <style>
@@ -214,6 +220,13 @@ $services_query = $conn->query("SELECT * FROM services WHERE is_active = 1 ORDER
       <?php else: ?>
         <div class="col-span-full text-center py-12">
           <p class="text-gray-500">No services available at the moment.</p>
+          <p class="text-sm text-gray-400 mt-2">
+            <?php if (!$services_query): ?>
+              (Database connection error)
+            <?php else: ?>
+              (Check if services are marked as active in the database)
+            <?php endif; ?>
+          </p>
         </div>
       <?php endif; ?>
     </div>

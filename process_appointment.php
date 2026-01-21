@@ -5,11 +5,7 @@ header('Content-Type: application/json');
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-require 'vendor/autoload.php'; // If using Composer
-// OR
-// require 'path/to/PHPMailer/src/Exception.php';
-// require 'path/to/PHPMailer/src/PHPMailer.php';
-// require 'path/to/PHPMailer/src/SMTP.php';
+require 'vendor/autoload.php';
 
 $conn = new mysqli("localhost", "root", "", "pos_system");
 if ($conn->connect_error) {
@@ -17,46 +13,116 @@ if ($conn->connect_error) {
     exit();
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $phone = trim($_POST['phone']);
-    $date = $_POST['date'];
-    $time = $_POST['time'];
-    $service_id = intval($_POST['service']);
-    $message = trim($_POST['message']);
-    $image = null;
+/**
+ * Check therapist availability
+ */
+function isTherapistAvailable($conn, $therapist_id, $date, $start_time, $duration_hours) {
+    if (!$therapist_id) return true; // No therapist selected
 
-    // Fetch service details
-    $service_query = $conn->prepare("SELECT name, price FROM services WHERE id = ?");
+    $day = date('l', strtotime($date));
+
+    // Check working hours
+    $stmt = $conn->prepare("
+        SELECT start_time, end_time 
+        FROM therapist_availability 
+        WHERE therapist_id = ? 
+          AND day_of_week = ? 
+          AND is_active = 1
+    ");
+    $stmt->bind_param("is", $therapist_id, $day);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    if ($result->num_rows === 0) return false;
+
+    $row = $result->fetch_assoc();
+
+    $work_start = strtotime($row['start_time']);
+    $work_end   = strtotime($row['end_time']);
+
+    $service_start = strtotime($start_time);
+    $service_end   = strtotime("+{$duration_hours} hours", $service_start);
+
+    // Outside working hours
+    if ($service_start < $work_start || $service_end > $work_end) {
+        return false;
+    }
+
+    // Check overlapping appointments
+    $end_time = date('H:i:s', $service_end);
+
+    $stmt2 = $conn->prepare("
+        SELECT id 
+        FROM appointments
+        WHERE therapist_id = ?
+          AND date = ?
+          AND status IN ('approved', 'checked-in')
+          AND (
+            time < ?
+            AND ADDTIME(time, SEC_TO_TIME(duration * 3600)) > ?
+          )
+    ");
+    $stmt2->bind_param("isss", $therapist_id, $date, $end_time, $start_time);
+    $stmt2->execute();
+
+    return $stmt2->get_result()->num_rows === 0;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $name         = trim($_POST['name']);
+    $email        = trim($_POST['email']);
+    $phone        = trim($_POST['phone']);
+    $date         = $_POST['date'];
+    $time         = $_POST['time'];
+    $service_id   = intval($_POST['service']);
+    $message      = trim($_POST['message']);
+    $therapist_id = !empty($_POST['therapist_id']) ? intval($_POST['therapist_id']) : null;
+    $image        = null;
+
+    // Fetch service details (WITH duration)
+    $service_query = $conn->prepare("
+        SELECT name, price, duration 
+        FROM services 
+        WHERE id = ?
+    ");
     $service_query->bind_param("i", $service_id);
     $service_query->execute();
     $service_result = $service_query->get_result();
-    $service_fee = 0;
-    $service_name = '';
-    
-    if ($service_result->num_rows > 0) {
-        $service_data = $service_result->fetch_assoc();
-        $service_fee = $service_data['price'];
-        $service_name = $service_data['name'];
+
+    if ($service_result->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'Invalid service selected']);
+        exit();
+    }
+
+    $service_data  = $service_result->fetch_assoc();
+    $service_fee   = $service_data['price'];
+    $service_name  = $service_data['name'];
+    $duration      = $service_data['duration']; // HOURS
+
+    // Check therapist availability
+    if ($therapist_id && !isTherapistAvailable($conn, $therapist_id, $date, $time, $duration)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Selected therapist is not available at this time.'
+        ]);
+        exit();
     }
 
     // Handle image upload
     if (isset($_FILES['attachment']) && $_FILES['attachment']['error'] === 0) {
         $allowed = ['jpg', 'jpeg', 'png', 'gif'];
-        $filename = $_FILES['attachment']['name'];
-        $filetype = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        
+        $filetype = strtolower(pathinfo($_FILES['attachment']['name'], PATHINFO_EXTENSION));
+
         if (in_array($filetype, $allowed)) {
             $upload_dir = 'uploads/payments/';
-            
             if (!file_exists($upload_dir)) {
                 mkdir($upload_dir, 0777, true);
             }
-            
+
             $new_filename = uniqid() . '.' . $filetype;
             $destination = $upload_dir . $new_filename;
-            
+
             if (move_uploaded_file($_FILES['attachment']['tmp_name'], $destination)) {
                 $image = $destination;
             }
@@ -64,131 +130,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Insert appointment
-    $stmt = $conn->prepare("INSERT INTO appointments (name, email, phone, date, time, service, service_fee, message, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
-    
-    if ($stmt === false) {
-        echo json_encode(['success' => false, 'message' => 'Failed to prepare statement: ' . $conn->error]);
+    $stmt = $conn->prepare("
+        INSERT INTO appointments 
+        (name, email, phone, date, time, service, therapist_id, duration, service_fee, message, image, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+    ");
+
+    $stmt->bind_param(
+        "sssssiiidss",
+        $name,
+        $email,
+        $phone,
+        $date,
+        $time,
+        $service_id,
+        $therapist_id,
+        $duration,
+        $service_fee,
+        $message,
+        $image
+    );
+
+    if (!$stmt->execute()) {
+        echo json_encode(['success' => false, 'message' => 'Failed to book appointment']);
         exit();
     }
-    
-    $stmt->bind_param("sssssiiss", $name, $email, $phone, $date, $time, $service_id, $service_fee, $message, $image);
-    
-    if ($stmt->execute()) {
-        // Send email confirmation
-        $mail = new PHPMailer(true);
-        $mail->SMTPOptions = array(
-        'ssl' => array(
-        'verify_peer' => false,
-        'verify_peer_name' => false,
-        'allow_self_signed' => true
-    )
-);
-        try {
-            // Server settings
-            $mail->isSMTP();
-            $mail->Host       = 'smtp.gmail.com'; // Gmail SMTP server
-            $mail->SMTPAuth   = true;
-            $mail->Username   = 'joshuapantas.devs@gmail.com'; // Your Gmail address
-            $mail->Password   = 'kiyl ketg anes kwrk'; // Your Gmail App Password (NOT regular password)
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = 587;
 
-            // Recipients
-            $mail->setFrom('pamperandrelax@gmail.com', 'Pamper & Relax Spa');
-            $mail->addAddress($email, $name); // Customer email
-            $mail->addReplyTo('pamperandrelax@gmail.com', 'Pamper & Relax Spa');
-            
-            // Optional: Send copy to spa
-            $mail->addBCC('pamperandrelax@gmail.com');
+    // Send confirmation email
+    $mail = new PHPMailer(true);
+    $mail->SMTPOptions = [
+        'ssl' => [
+            'verify_peer' => false,
+            'verify_peer_name' => false,
+            'allow_self_signed' => true
+        ]
+    ];
 
-            // Attach payment proof if uploaded
-            if ($image) {
-                $mail->addAttachment($image);
-            }
+    try {
+        $mail->isSMTP();
+        $mail->Host       = 'smtp.gmail.com';
+        $mail->SMTPAuth   = true;
+        $mail->Username   = 'joshuapantas.devs@gmail.com';
+        $mail->Password   = 'kiyl ketg anes kwrk';
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port       = 587;
 
-            // Content
-            $mail->isHTML(true);
-            $mail->Subject = 'Appointment Confirmation - Pamper & Relax Spa';
-            
-            $emailBody = "
-            <html>
-            <head>
-                <style>
-                    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-                    .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-                    .header { background-color: #0e3f37; color: white; padding: 20px; text-align: center; }
-                    .content { background-color: #f8f5ef; padding: 20px; }
-                    .details { background-color: white; padding: 15px; margin: 15px 0; border-left: 4px solid #d4b26a; }
-                    .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-                    .button { background-color: #d4b26a; color: white; padding: 10px 20px; text-decoration: none; display: inline-block; margin: 10px 0; }
-                </style>
-            </head>
-            <body>
-                <div class='container'>
-                    <div class='header'>
-                        <h1>Appointment Confirmation</h1>
-                    </div>
-                    <div class='content'>
-                        <p>Dear {$name},</p>
-                        <p>Thank you for booking an appointment with <strong>Pamper & Relax Spa</strong>. We're excited to pamper you!</p>
-                        
-                        <div class='details'>
-                            <h3>Appointment Details:</h3>
-                            <p><strong>Service:</strong> {$service_name}</p>
-                            <p><strong>Date:</strong> {$date}</p>
-                            <p><strong>Time:</strong> {$time}</p>
-                            <p><strong>Service Fee:</strong> ₱{$service_fee}</p>
-                            <p><strong>Phone:</strong> {$phone}</p>
-                            " . ($message ? "<p><strong>Message:</strong> {$message}</p>" : "") . "
-                        </div>
-                        
-                        <p>Your appointment is currently <strong>pending confirmation</strong>. We will review your booking and send you a confirmation email shortly.</p>
-                        
-                        <p>If you have any questions, please don't hesitate to contact us.</p>
-                        
-                        <p>We look forward to seeing you!</p>
-                    </div>
-                    <div class='footer'>
-                        <p>Pamper & Relax Spa<br>
-                        Email: pamperandrelax@gmail.com<br>
-                        This is an automated message, please do not reply directly to this email.</p>
-                    </div>
-                </div>
-            </body>
-            </html>
-            ";
-            
-            $mail->Body = $emailBody;
-            $mail->AltBody = "Dear {$name},\n\nThank you for booking with Pamper & Relax Spa.\n\nAppointment Details:\nService: {$service_name}\nDate: {$date}\nTime: {$time}\nFee: ₱{$service_fee}\n\nWe will confirm your appointment shortly.";
+        $mail->setFrom('pamperandrelax@gmail.com', 'Pamper & Relax Spa');
+        $mail->addAddress($email, $name);
+        $mail->addBCC('pamperandrelax@gmail.com');
 
-            $mail->send();
-            
-            echo json_encode([
-                'success' => true, 
-                'message' => '✓ Appointment booked successfully! Confirmation email sent to ' . $email
-            ]);
-            
-        } catch (Exception $e) {
-            // Appointment was saved but email failed
-            echo json_encode([
-                'success' => true, 
-                'message' => '✓ Appointment booked successfully! However, email notification could not be sent. We will contact you shortly.'
-            ]);
-            
-            // Log the error
-            error_log("Email Error: {$mail->ErrorInfo}");
+        if ($image) {
+            $mail->addAttachment($image);
         }
-        
-    } else {
-        echo json_encode([
-            'success' => false, 
-            'message' => 'Failed to book appointment: ' . $stmt->error
-        ]);
+
+        $mail->isHTML(true);
+        $mail->Subject = 'Appointment Confirmation - Pamper & Relax Spa';
+        $mail->Body = "
+            <p>Dear {$name},</p>
+            <p>Your appointment request has been received.</p>
+            <p><strong>Service:</strong> {$service_name}<br>
+               <strong>Date:</strong> {$date}<br>
+               <strong>Time:</strong> {$time}<br>
+               <strong>Fee:</strong> ₱{$service_fee}</p>
+            <p>Status: <strong>Pending Confirmation</strong></p>
+        ";
+
+        $mail->send();
+
+    } catch (Exception $e) {
+        error_log("Email Error: {$mail->ErrorInfo}");
     }
-    
-    $stmt->close();
-} else {
-    echo json_encode(['success' => false, 'message' => 'Invalid request method']);
+
+    echo json_encode([
+        'success' => true,
+        'message' => '✓ Appointment booked successfully!'
+    ]);
 }
 
 $conn->close();
