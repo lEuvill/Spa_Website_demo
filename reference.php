@@ -15,6 +15,7 @@ function renderNavigation() {
             
             <a href="index.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Home</a>
             <a href="services.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Services</a>
+            <a href="therapist.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Therapist</a>
             <a href="products.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Products</a>
             <a href="transactions.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Transactions</a>
             
