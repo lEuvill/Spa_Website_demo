@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $date = $_POST['date'];
     $time = $_POST['time'];
     $service_id = intval($_POST['service']);
+    $therapist_id = !empty($_POST['therapist']) ? intval($_POST['therapist']) : null;
     $message = trim($_POST['message']);
     $image = null;
 
@@ -117,15 +118,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+// Calculate loyalty points (1 point per 100 pesos)
+    $points_earned = floor($service_fee / 100);
+
     // Insert appointment
-    $stmt = $conn->prepare("INSERT INTO appointments (name, email, phone, date, time, service, service_fee, message, image, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
-    
+    $stmt = $conn->prepare("INSERT INTO appointments (name, email, phone, date, time, service, therapist_id, service_fee, message, image, status, points_earned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)");
     if ($stmt === false) {
         echo json_encode(['success' => false, 'message' => 'Failed to prepare statement: ' . $conn->error]);
         exit();
     }
     
-    $stmt->bind_param("sssssiiss", $name, $email, $phone, $date, $time, $service_id, $service_fee, $message, $image);
+    $stmt->bind_param("sssssiiissi", $name, $email, $phone, $date, $time, $service_id, $therapist_id, $service_fee, $message, $image, $points_earned);
     
     if ($stmt->execute()) {
         // Send email confirmation

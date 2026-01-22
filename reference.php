@@ -6,27 +6,203 @@ if (session_status() === PHP_SESSION_NONE) {
 function renderNavigation() {
     $isAdmin = isset($_SESSION['role']) && $_SESSION['role'] === 'admin';
     ?>
+    <style>
+        .nav-dropdown { position: relative; }
+        .nav-dropdown-menu { 
+            position: absolute; 
+            top: 100%; 
+            left: 0; 
+            min-width: 200px;
+            background: #0e3f37; 
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(10px);
+            transition: all 0.2s ease;
+            z-index: 100;
+            padding: 8px 0;
+            margin-top: 8px;
+        }
+        .nav-dropdown:hover .nav-dropdown-menu {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+        .nav-dropdown-menu a {
+            display: block;
+            padding: 10px 16px;
+            color: white;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .nav-dropdown-menu a:hover {
+            background: rgba(212, 178, 106, 0.2);
+            color: #d4b26a;
+        }
+        .nav-dropdown-menu .divider {
+            height: 1px;
+            background: rgba(255,255,255,0.1);
+            margin: 8px 0;
+        }
+        .nav-dropdown-btn {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .nav-dropdown-btn svg {
+            width: 12px;
+            height: 12px;
+            transition: transform 0.2s;
+        }
+        .nav-dropdown:hover .nav-dropdown-btn svg {
+            transform: rotate(180deg);
+        }
+    </style>
+    
     <div class="hidden md:block">
-        <div class="ml-10 flex items-baseline space-x-4">
-            <?php if ($isAdmin): ?>
-                <a href="appointments.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Appointments</a>
-                <a href="products_dashboard.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Inventory</a>
-            <?php endif; ?>
+        <div class="ml-10 flex items-baseline space-x-1">
             
+            <!-- Home -->
             <a href="index.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Home</a>
+            
+            <!-- Services -->
             <a href="services.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Services</a>
-            <a href="therapist.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Therapist</a>
-            <a href="products.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Products</a>
-            <a href="transactions.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Transactions</a>
+            
+            <!-- Therapist Dropdown -->
+            <div class="nav-dropdown">
+                <button class="nav-dropdown-btn hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">
+                    Therapist
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div class="nav-dropdown-menu">
+                    <a href="therapist.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                            View Therapists
+                        </span>
+                    </a>
+                    <?php if ($isAdmin): ?>
+                    <div class="divider"></div>
+                    <a href="therapist_dashboard.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            Check-In/Out Status
+                        </span>
+                    </a>
+                    <a href="add_therapist.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                            </svg>
+                            Add Therapist
+                        </span>
+                    </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+            
+            <!-- Products Dropdown -->
+            <div class="nav-dropdown">
+                <button class="nav-dropdown-btn hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">
+                    Products
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div class="nav-dropdown-menu">
+                    <a href="products.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
+                            </svg>
+                            Shop Products
+                        </span>
+                    </a>
+                    <?php if ($isAdmin): ?>
+                    <div class="divider"></div>
+                    <a href="products_dashboard.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                            </svg>
+                            Inventory
+                        </span>
+                    </a>
+                    <a href="add_products.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                            </svg>
+                            Add Product
+                        </span>
+                    </a>
+                    <?php endif; ?>
+                </div>
+            </div>
             
             <?php if ($isAdmin): ?>
-                <a href="sales.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Sales</a>
+            <!-- Admin Dropdown -->
+            <div class="nav-dropdown">
+                <button class="nav-dropdown-btn hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">
+                    Admin
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div class="nav-dropdown-menu">
+                    <a href="appointments.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                            </svg>
+                            Appointments
+                        </span>
+                    </a>
+                    <a href="transactions_admin.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                            </svg>
+                            All Transactions
+                        </span>
+                    </a>
+<a href="sales.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                            </svg>
+                            Sales Report
+                        </span>
+                    </a>
+                    <div class="divider"></div>
+                    <a href="loyalty_points_admin.php">
+                        <span class="flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+                            </svg>
+                            Loyalty Points
+                        </span>
+                    </a>
+                </div>
+            </div>
+            <?php else: ?>
+            <!-- Transactions (for non-admin) -->
+            <a href="transactions.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">Transactions</a>
             <?php endif; ?>
-           <a href="about_us.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">About Us</a>
+            
+            <!-- About Us -->
+            <a href="about_us.php" class="hover:text-spaGold px-3 py-2 rounded-md text-sm font-medium">About Us</a>
+            
         </div>
     </div>
     <?php
-    
 }
 function login_button() {
     if (!isset($_SESSION['username'])) {

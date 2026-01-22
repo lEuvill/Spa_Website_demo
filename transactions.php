@@ -198,6 +198,7 @@ if (isset($_SESSION['verified_email']) && !isset($_POST['verify_otp']) && !isset
                 COALESCE(s.name, 'Service') as service_name,
                 s.duration,
                 a.service_fee,
+                a.points_earned,           -- ✅ ADD THIS LINE
                 a.status,
                 a.created_at,
                 'appointment' as log_type
@@ -206,6 +207,7 @@ if (isset($_SESSION['verified_email']) && !isset($_POST['verify_otp']) && !isset
             WHERE a.email = ?
             ORDER BY a.created_at DESC
         ";
+
         
         $stmt = $conn->prepare($appointments_query);
         $stmt->bind_param("s", $user_email);
@@ -429,8 +431,8 @@ logout_button();
         </a>
       </div>
 
-      <!-- Statistics -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+     <!-- Statistics -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-6 mb-8">
         <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
           <div class="flex items-center space-x-4">
             <div class="bg-yellow-50 rounded-full p-4 flex-shrink-0">
@@ -490,6 +492,35 @@ logout_button();
             </div>
           </div>
         </div>
+
+        <!-- Loyalty Points Card -->
+        <div class="bg-gradient-to-br from-spaGold to-yellow-500 rounded-xl shadow-md p-6 text-white">
+          <div class="flex items-center space-x-4">
+            <div class="bg-white/20 rounded-full p-4 flex-shrink-0">
+              <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-xs uppercase tracking-wide mb-1 opacity-90">Loyalty Points</p>
+              <?php
+$total_points = 0;
+foreach ($all_transactions as $t) {
+    if (
+        $t['log_type'] === 'appointment' &&
+        $t['status'] === 'completed' &&
+        isset($t['points_earned'])
+    ) {
+        $total_points += (int)$t['points_earned'];
+    }
+}
+
+              ?>
+              <p class="text-2xl font-bold"><?php echo number_format($total_points); ?> pts</p>
+              <p class="text-xs opacity-75 mt-1">Rewards coming soon!</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Transactions List -->
@@ -535,10 +566,16 @@ logout_button();
                       <div class="text-sm text-gray-700"><?php echo date('M d, Y', strtotime($row['created_at'])); ?></div>
                       <div class="text-xs text-gray-500"><?php echo date('g:i A', strtotime($row['created_at'])); ?></div>
                     </td>
-                    <td class="px-6 py-4">
+                  <td class="px-6 py-4">
                       <span class="text-sm font-semibold text-spaGreen">
                         ₱<?php echo number_format($is_sale ? $row['total_amount'] : $row['service_fee'], 2); ?>
                       </span>
+<?php if ($row['status'] === 'completed' && isset($row['points_earned'])): ?>
+  <div class="text-xs text-spaGold mt-1">
+    +<?php echo (int)$row['points_earned']; ?> pts earned
+  </div>
+<?php endif; ?>
+
                     </td>
                     <td class="px-6 py-4">
                       <?php

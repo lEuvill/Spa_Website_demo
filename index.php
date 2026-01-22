@@ -333,6 +333,25 @@
               </select>
             </div>
 
+            <!-- Therapist Selection -->
+            <div class="grid sm:grid-cols-1 gap-4">
+              <select name="therapist" id="therapist-select" class="border border-spaAccent rounded px-3 py-2 w-full">
+                <option value="">Select Therapist (Optional)</option>
+                <?php 
+                $selected_therapist_id = isset($_GET['therapist_id']) ? $_GET['therapist_id'] : null;
+                $therapists_query = $conn->query("SELECT id, name, specialty FROM therapists WHERE is_active = 1 ORDER BY name ASC");
+                if ($therapists_query && $therapists_query->num_rows > 0):
+                    while($therapist = $therapists_query->fetch_assoc()): 
+                ?>
+                    <option value="<?= $therapist['id'] ?>" <?= ($selected_therapist_id == $therapist['id']) ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($therapist['name']) ?><?= !empty($therapist['specialty']) ? ' - ' . htmlspecialchars($therapist['specialty']) : '' ?>
+                    </option>
+                <?php 
+                    endwhile;
+                endif;
+                ?>
+              </select>
+            </div>
             <textarea name="message" rows="3" placeholder="Message (optional)" class="border border-spaAccent rounded px-3 py-2 w-full"></textarea>
             
             <!-- QR Code and Image Upload Buttons -->
