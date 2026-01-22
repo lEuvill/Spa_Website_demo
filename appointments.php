@@ -32,10 +32,30 @@ if ($action === 'approve') {
             $details_stmt->execute();
             $appointment = $details_stmt->get_result()->fetch_assoc();
             
-            // Update status
-            $stmt = $conn->prepare("UPDATE appointments SET status = 'approved' WHERE id = ?");
-            $stmt->bind_param("i", $id);
+            // Calculate points (1 point per 100 pesos)
+            $points_earned = floor($appointment['service_fee'] / 100);
+            $email = $appointment['email'];
+            
+            // Update status and points
+            $stmt = $conn->prepare("UPDATE appointments SET status = 'approved', points_earned = ? WHERE id = ?");
+            $stmt->bind_param("ii", $points_earned, $id);
             $stmt->execute();
+            
+            // Update or insert into loyalty_points table
+            $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+            $check_loyalty->bind_param("s", $email);
+            $check_loyalty->execute();
+            
+            if ($check_loyalty->get_result()->num_rows > 0) {
+                // Update existing record
+                $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+                $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
+            } else {
+                // Insert new record
+                $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+                $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
+            }
+            $loyalty_stmt->execute();
             
             // Send approval email using PHPMailer
             if ($appointment) {

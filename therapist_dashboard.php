@@ -120,17 +120,34 @@ include 'reference.php';
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Therapist Dashboard – Pamper & Relax</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
+ <!-- Try CDN first, fallback to local -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (typeof tailwind === 'undefined') {
+    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+  } else {
     tailwind.config = {
       theme: {
         extend: {
-          colors: { spaGreen: '#0e3f37', spaGold: '#d4b26a', spaIvory: '#f8f5ef', spaAccent: '#e2d4c3' },
-          fontFamily: { heading: ['"Playfair Display"', 'serif'], body: ['Inter', 'sans-serif'] }
+          colors: {
+            spaGreen: '#0e3f37',
+            spaGold: '#d4b26a',
+            spaIvory: '#f8f5ef',
+            spaWhite: '#ffffff',
+            spaAccent: '#e2d4c3'
+          },
+          fontFamily: {
+            heading: ['"Playfair Display"', 'serif'],
+            body: ['Inter', 'sans-serif']
+          }
         }
       }
     }
-  </script>
+  }
+</script>
+<noscript>
+  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+</noscript>
   <script>
     // Auto-refresh every 30 seconds
     setTimeout(() => location.reload(), 30000);

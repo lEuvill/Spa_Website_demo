@@ -65,8 +65,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   
   <!-- Tailwind -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
+ <!-- Try CDN first, fallback to local -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (typeof tailwind === 'undefined') {
+    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+  } else {
     tailwind.config = {
       theme: {
         extend: {
@@ -84,7 +88,11 @@
         }
       }
     }
-  </script>
+  }
+</script>
+<noscript>
+  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+</noscript>
 
 <body class="font-body text-gray-800 bg-spaIvory antialiased">
 <?php login_button(); ?>

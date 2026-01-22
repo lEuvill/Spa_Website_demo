@@ -497,8 +497,12 @@ document.querySelectorAll('.openServiceModal').forEach(img => {
     </script>
 
   <!-- Tailwind -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
+  <!-- Try CDN first, fallback to local -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (typeof tailwind === 'undefined') {
+    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+  } else {
     tailwind.config = {
       theme: {
         extend: {
@@ -516,7 +520,11 @@ document.querySelectorAll('.openServiceModal').forEach(img => {
         }
       }
     }
-  </script>
+  }
+</script>
+<noscript>
+  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+</noscript>
 
   <script>
   document.addEventListener('click', function (e) {

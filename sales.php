@@ -84,9 +84,38 @@ processLogin($conn);
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         
         if ($action === 'approve') {
-            $stmt = $conn->prepare("UPDATE orders SET status = 'approved' WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            $stmt->execute();
+            // Get order details first
+            $order_stmt = $conn->prepare("SELECT customer_email, total_amount FROM orders WHERE id = ?");
+            $order_stmt->bind_param("i", $id);
+            $order_stmt->execute();
+            $order_data = $order_stmt->get_result()->fetch_assoc();
+            
+            if ($order_data) {
+                // Calculate points (1 point per 100 pesos)
+                $points_earned = floor($order_data['total_amount'] / 100);
+                $email = $order_data['customer_email'];
+                
+                // Update order status and points
+                $stmt = $conn->prepare("UPDATE orders SET status = 'approved', points_earned = ? WHERE id = ?");
+                $stmt->bind_param("ii", $points_earned, $id);
+                $stmt->execute();
+                
+                // Update or insert into loyalty_points table
+                $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+                $check_loyalty->bind_param("s", $email);
+                $check_loyalty->execute();
+                
+                if ($check_loyalty->get_result()->num_rows > 0) {
+                    // Update existing record
+                    $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+                    $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
+                } else {
+                    // Insert new record
+                    $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+                    $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
+                }
+                $loyalty_stmt->execute();
+            }
         } elseif ($action === 'reject') {
             $stmt = $conn->prepare("UPDATE orders SET status = 'rejected' WHERE id = ?");
             $stmt->bind_param("i", $id);
@@ -440,8 +469,12 @@ window.closeModal = function() {
     </script>
 
   <!-- Tailwind -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
+  <!-- Try CDN first, fallback to local -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (typeof tailwind === 'undefined') {
+    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+  } else {
     tailwind.config = {
       theme: {
         extend: {
@@ -459,8 +492,11 @@ window.closeModal = function() {
         }
       }
     }
-  </script>
-
+  }
+</script>
+<noscript>
+  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+</noscript>
   <script>
   document.addEventListener('click', function(e) {
       const img = e.target.closest('.openProductModal');

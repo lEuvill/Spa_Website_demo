@@ -272,8 +272,12 @@ if (isset($_SESSION['verified_email']) && !isset($_POST['verify_otp']) && !isset
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>My Transactions — Pamper & Relax</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
+ <!-- Try CDN first, fallback to local -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  if (typeof tailwind === 'undefined') {
+    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+  } else {
     tailwind.config = {
       theme: {
         extend: {
@@ -291,7 +295,11 @@ if (isset($_SESSION['verified_email']) && !isset($_POST['verify_otp']) && !isset
         }
       }
     }
-  </script>
+  }
+</script>
+<noscript>
+  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+</noscript>
 </head>
 
 <body class="font-body text-gray-800 bg-spaIvory antialiased">
