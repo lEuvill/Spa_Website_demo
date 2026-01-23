@@ -17,48 +17,61 @@ if ($conn->connect_error) die("Connection failed: " . $conn->connect_error);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['check_in'])) {
     $therapist_id = intval($_POST['therapist_id']);
     $customer_name = trim($_POST['customer_name']);
+    $customer_email = trim($_POST['customer_email']);
     $service_name = trim($_POST['service_name']);
+    $service_fee = floatval($_POST['service_fee']);
     $session_type = $_POST['session_type'];
     $appointment_id = !empty($_POST['appointment_id']) ? intval($_POST['appointment_id']) : null;
     
-    $stmt = $conn->prepare("INSERT INTO therapist_sessions (therapist_id, appointment_id, customer_name, service_name, session_type, check_in_time, status) VALUES (?, ?, ?, ?, ?, NOW(), 'active')");
-    $stmt->bind_param("iisss", $therapist_id, $appointment_id, $customer_name, $service_name, $session_type);
+    $stmt = $conn->prepare("INSERT INTO therapist_sessions (therapist_id, appointment_id, customer_name, customer_email, service_name, payment_amount, session_type, check_in_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), 'active')");
+    $stmt->bind_param("iisssds", $therapist_id, $appointment_id, $customer_name, $customer_email, $service_name, $service_fee, $session_type);
     $stmt->execute();
     header("Location: therapist_dashboard.php");
     exit();
 }
 
-// Handle Check-Out
-if (isset($_GET['checkout'])) {
-    $session_id = intval($_GET['checkout']);
-    $stmt = $conn->prepare("UPDATE therapist_sessions SET check_out_time = NOW(), status = 'completed' WHERE id = ?");
-    $stmt->bind_param("i", $session_id);
+// Handle Check-Out with Payment
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['checkout_session'])) {
+    $session_id = intval($_POST['session_id']);
+    $payment_method = $_POST['payment_method'];
+    $payment_amount = floatval($_POST['payment_amount']);
+    $customer_email = trim($_POST['customer_email']);
+    
+    // Calculate points (1 point per 100 pesos)
+    $points_earned = floor($payment_amount / 100);
+    
+    // Update session with payment info
+    $stmt = $conn->prepare("UPDATE therapist_sessions SET check_out_time = NOW(), status = 'completed', payment_method = ?, payment_amount = ?, customer_email = ?, payment_time = NOW(), points_earned = ? WHERE id = ?");
+    $stmt->bind_param("sdsii", $payment_method, $payment_amount, $customer_email, $points_earned, $session_id);
     $stmt->execute();
     
-    // Update loyalty points if linked to appointment
-    $session = $conn->query("SELECT appointment_id FROM therapist_sessions WHERE id = $session_id")->fetch_assoc();
-    if ($session['appointment_id']) {
-        $conn->query("UPDATE appointments SET status = 'approved' WHERE id = " . $session['appointment_id']);
+    // Award loyalty points if email provided and payment received
+    if (!empty($customer_email) && $payment_method !== 'pending' && $payment_method !== 'waived' && $points_earned > 0) {
+        $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+        $check_loyalty->bind_param("s", $customer_email);
+        $check_loyalty->execute();
+        
+        if ($check_loyalty->get_result()->num_rows > 0) {
+            $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+            $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $customer_email);
+        } else {
+            $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+            $loyalty_stmt->bind_param("sii", $customer_email, $points_earned, $points_earned);
+        }
+        $loyalty_stmt->execute();
     }
     
-    header("Location: therapist_dashboard.php");
+    // Update linked appointment if exists
+    $session = $conn->query("SELECT appointment_id FROM therapist_sessions WHERE id = $session_id")->fetch_assoc();
+    if ($session['appointment_id']) {
+        $appt_stmt = $conn->prepare("UPDATE appointments SET status = 'completed', points_earned = ? WHERE id = ?");
+        $appt_stmt->bind_param("ii", $points_earned, $session['appointment_id']);
+        $appt_stmt->execute();
+    }
+    
+    header("Location: therapist_dashboard.php?checkout_success=1&points=" . $points_earned);
     exit();
 }
-
-// Get all therapists with their current status
-$therapists = $conn->query("
-    SELECT t.*, 
-           ts.id as session_id,
-           ts.customer_name,
-           ts.service_name,
-           ts.session_type,
-           ts.check_in_time,
-           ts.status as session_status
-    FROM therapists t
-    LEFT JOIN therapist_sessions ts ON t.id = ts.therapist_id AND ts.status = 'active'
-    WHERE t.is_active = 1
-    ORDER BY t.name ASC
-");
 
 // Handle End Session for scheduled appointment
 if (isset($_GET['end_session'])) {
@@ -99,6 +112,23 @@ if (isset($_GET['end_session'])) {
     exit();
 }
 
+// Get all therapists with their current status
+$therapists = $conn->query("
+    SELECT t.*, 
+           ts.id as session_id,
+           ts.customer_name,
+           ts.customer_email as session_email,
+           ts.service_name,
+           ts.payment_amount,
+           ts.session_type,
+           ts.check_in_time,
+           ts.status as session_status
+    FROM therapists t
+    LEFT JOIN therapist_sessions ts ON t.id = ts.therapist_id AND ts.status = 'active'
+    WHERE t.is_active = 1
+    ORDER BY t.name ASC
+");
+
 // Get today's approved appointments (not completed)
 $today = date('Y-m-d');
 $appointments = $conn->query("
@@ -110,6 +140,21 @@ $appointments = $conn->query("
     ORDER BY a.status DESC, a.time ASC
 ");
 
+// Get all services for dropdown
+$services = $conn->query("SELECT id, name, price FROM services WHERE is_active = 1 ORDER BY name");
+
+// Get today's cash sales summary
+$today_cash = $conn->query("
+    SELECT 
+        COUNT(*) as total_transactions,
+        COALESCE(SUM(payment_amount), 0) as total_cash,
+        COALESCE(SUM(points_earned), 0) as total_points
+    FROM therapist_sessions 
+    WHERE DATE(check_out_time) = '$today' 
+    AND payment_method = 'cash' 
+    AND status = 'completed'
+")->fetch_assoc();
+
 include 'reference.php';
 ?>
 
@@ -120,36 +165,34 @@ include 'reference.php';
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Therapist Dashboard – Pamper & Relax</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
- <!-- Try CDN first, fallback to local -->
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  if (typeof tailwind === 'undefined') {
-    document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
-  } else {
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            spaGreen: '#0e3f37',
-            spaGold: '#d4b26a',
-            spaIvory: '#f8f5ef',
-            spaWhite: '#ffffff',
-            spaAccent: '#e2d4c3'
-          },
-          fontFamily: {
-            heading: ['"Playfair Display"', 'serif'],
-            body: ['Inter', 'sans-serif']
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (typeof tailwind === 'undefined') {
+      document.write('<link rel="stylesheet" href="assets/css/tailwind-fallback.css">');
+    } else {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              spaGreen: '#0e3f37',
+              spaGold: '#d4b26a',
+              spaIvory: '#f8f5ef',
+              spaWhite: '#ffffff',
+              spaAccent: '#e2d4c3'
+            },
+            fontFamily: {
+              heading: ['"Playfair Display"', 'serif'],
+              body: ['Inter', 'sans-serif']
+            }
           }
         }
       }
     }
-  }
-</script>
-<noscript>
-  <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
-</noscript>
+  </script>
+  <noscript>
+    <link rel="stylesheet" href="assets/css/tailwind-fallback.css">
+  </noscript>
   <script>
-    // Auto-refresh every 30 seconds
     setTimeout(() => location.reload(), 30000);
   </script>
 </head>
@@ -168,9 +211,9 @@ include 'reference.php';
 </header>
 
 <main class="pt-24 pb-12 px-6 max-w-7xl mx-auto">
-<div class="mb-8">
+  <div class="mb-8">
     <h1 class="font-heading text-3xl text-spaGreen">Therapist Check-In/Out Dashboard</h1>
-    <p class="text-gray-600">Real-time status • Auto-refreshes every 30 seconds</p>
+    <p class="text-gray-600">Real-time status • Cash payments • Auto-refreshes every 30 seconds</p>
   </div>
 
   <?php if (isset($_GET['session_ended'])): ?>
@@ -179,6 +222,29 @@ include 'reference.php';
     <a href="therapist_dashboard.php" class="text-green-800 hover:underline text-sm">Dismiss</a>
   </div>
   <?php endif; ?>
+
+  <?php if (isset($_GET['checkout_success'])): ?>
+  <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-6 flex items-center justify-between">
+    <span>✓ Payment received and session completed! <?= isset($_GET['points']) ? '+' . $_GET['points'] . ' loyalty points awarded.' : '' ?></span>
+    <a href="therapist_dashboard.php" class="text-green-800 hover:underline text-sm">Dismiss</a>
+  </div>
+  <?php endif; ?>
+
+  <!-- Today's Cash Summary -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+    <div class="bg-white rounded-xl shadow-md p-4 border-l-4 border-green-500">
+      <p class="text-xs text-gray-500 uppercase">Today's Cash Sales</p>
+      <p class="text-2xl font-bold text-green-600">₱<?= number_format($today_cash['total_cash'], 2) ?></p>
+    </div>
+    <div class="bg-white rounded-xl shadow-md p-4 border-l-4 border-blue-500">
+      <p class="text-xs text-gray-500 uppercase">Cash Transactions</p>
+      <p class="text-2xl font-bold text-blue-600"><?= $today_cash['total_transactions'] ?></p>
+    </div>
+    <div class="bg-white rounded-xl shadow-md p-4 border-l-4 border-spaGold">
+      <p class="text-xs text-gray-500 uppercase">Points Awarded (Cash)</p>
+      <p class="text-2xl font-bold text-spaGold"><?= number_format($today_cash['total_points']) ?> pts</p>
+    </div>
+  </div>
 
   <!-- Therapist Status Cards -->
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-12">
@@ -203,6 +269,7 @@ include 'reference.php';
           <div class="mb-4 p-3 bg-gray-50 rounded-lg">
             <p class="text-sm"><strong>Customer:</strong> <?= htmlspecialchars($t['customer_name']) ?></p>
             <p class="text-sm"><strong>Service:</strong> <?= htmlspecialchars($t['service_name']) ?></p>
+            <p class="text-sm"><strong>Amount:</strong> <span class="text-spaGold font-semibold">₱<?= number_format($t['payment_amount'], 2) ?></span></p>
             <p class="text-sm"><strong>Type:</strong> 
               <span class="px-2 py-0.5 rounded text-xs <?= $t['session_type'] === 'walk-in' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700' ?>">
                 <?= ucfirst($t['session_type']) ?>
@@ -210,11 +277,10 @@ include 'reference.php';
             </p>
             <p class="text-sm"><strong>Started:</strong> <?= date('g:i A', strtotime($t['check_in_time'])) ?></p>
           </div>
-          <a href="?checkout=<?= $t['session_id'] ?>" 
-             onclick="return confirm('Check out this session?')"
-             class="block w-full text-center bg-red-500 text-white py-2 rounded-lg hover:bg-red-600 transition">
-            Check Out
-          </a>
+          <button onclick="openCheckoutModal(<?= $t['session_id'] ?>, '<?= htmlspecialchars($t['customer_name']) ?>', '<?= htmlspecialchars($t['session_email'] ?? '') ?>', <?= $t['payment_amount'] ?>)" 
+                  class="block w-full text-center bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition">
+            💵 Check Out & Pay
+          </button>
         <?php else: ?>
           <button onclick="openCheckInModal(<?= $t['id'] ?>, '<?= htmlspecialchars($t['name']) ?>')" 
                   class="w-full bg-spaGreen text-white py-2 rounded-lg hover:bg-opacity-90 transition">
@@ -232,7 +298,7 @@ include 'reference.php';
     <div class="overflow-x-auto">
       <table class="w-full">
         <thead class="bg-spaIvory">
-<tr>
+          <tr>
             <th class="px-4 py-3 text-left text-sm font-semibold">Time Slot</th>
             <th class="px-4 py-3 text-left text-sm font-semibold">Customer</th>
             <th class="px-4 py-3 text-left text-sm font-semibold">Service</th>
@@ -243,7 +309,7 @@ include 'reference.php';
         </thead>
         <tbody class="divide-y">
           <?php if($appointments->num_rows > 0): ?>
-          <?php while($a = $appointments->fetch_assoc()): 
+            <?php while($a = $appointments->fetch_assoc()): 
               $is_completed = ($a['status'] === 'completed');
               $points = floor($a['service_fee'] / 100);
             ?>
@@ -278,7 +344,7 @@ include 'reference.php';
                   <span class="text-xs text-gray-400">+<?= $a['points_earned'] ?> pts awarded</span>
                 <?php else: ?>
                   <div class="flex gap-2">
-                    <button onclick="openCheckInModal(<?= $a['therapist_id'] ?? 0 ?>, '<?= htmlspecialchars($a['therapist_name'] ?? '') ?>', '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>)" 
+                    <button onclick="openCheckInModal(<?= $a['therapist_id'] ?? 0 ?>, '<?= htmlspecialchars($a['therapist_name'] ?? '') ?>', '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>, '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>)" 
                             class="px-3 py-1 bg-spaGold text-white rounded text-sm hover:bg-opacity-90">
                       Start
                     </button>
@@ -293,7 +359,7 @@ include 'reference.php';
             </tr>
             <?php endwhile; ?>
           <?php else: ?>
-            <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">No appointments scheduled for today</td></tr>
+            <tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">No appointments scheduled for today</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -321,8 +387,32 @@ include 'reference.php';
       </div>
       
       <div class="mb-4">
+        <label class="block text-sm font-medium mb-1">Customer Email <span class="text-gray-400">(for loyalty points)</span></label>
+        <input type="email" name="customer_email" id="modal_customer_email" class="w-full border rounded-lg px-3 py-2" placeholder="Optional - for loyalty points">
+      </div>
+      
+      <div class="mb-4">
         <label class="block text-sm font-medium mb-1">Service *</label>
-        <input type="text" name="service_name" id="modal_service_name" required class="w-full border rounded-lg px-3 py-2">
+        <select name="service_name" id="modal_service_select" required class="w-full border rounded-lg px-3 py-2" onchange="updateServiceFee()">
+          <option value="">Select a service</option>
+          <?php 
+          $services->data_seek(0);
+          while($svc = $services->fetch_assoc()): 
+          ?>
+            <option value="<?= htmlspecialchars($svc['name']) ?>" data-price="<?= $svc['price'] ?>">
+              <?= htmlspecialchars($svc['name']) ?> - ₱<?= number_format($svc['price'], 2) ?>
+            </option>
+          <?php endwhile; ?>
+        </select>
+      </div>
+      
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-1">Service Fee *</label>
+        <div class="relative">
+          <span class="absolute left-3 top-2 text-gray-500">₱</span>
+          <input type="number" name="service_fee" id="modal_service_fee" required step="0.01" min="0" class="w-full border rounded-lg px-3 py-2 pl-8">
+        </div>
+        <p class="text-xs text-gray-500 mt-1">Points: <span id="points_preview">0</span> pts will be earned</p>
       </div>
       
       <div class="mb-6">
@@ -341,19 +431,130 @@ include 'reference.php';
   </div>
 </div>
 
+<!-- Checkout/Payment Modal -->
+<div id="checkoutModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+  <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+    <h3 class="font-heading text-xl text-spaGreen mb-4">💵 Checkout & Payment</h3>
+    <form method="POST">
+      <input type="hidden" name="checkout_session" value="1">
+      <input type="hidden" name="session_id" id="checkout_session_id">
+      
+      <div class="mb-4 p-4 bg-spaIvory rounded-lg">
+        <p class="text-sm"><strong>Customer:</strong> <span id="checkout_customer_name"></span></p>
+        <p class="text-lg font-bold text-spaGreen mt-2">Amount Due: ₱<span id="checkout_amount_display"></span></p>
+      </div>
+      
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-1">Payment Amount *</label>
+        <div class="relative">
+          <span class="absolute left-3 top-2 text-gray-500">₱</span>
+          <input type="number" name="payment_amount" id="checkout_payment_amount" required step="0.01" min="0" class="w-full border rounded-lg px-3 py-2 pl-8" onchange="updateCheckoutPoints()">
+        </div>
+      </div>
+      
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-1">Customer Email <span class="text-gray-400">(for loyalty points)</span></label>
+        <input type="email" name="customer_email" id="checkout_customer_email" class="w-full border rounded-lg px-3 py-2" placeholder="Enter email to award points">
+      </div>
+      
+      <div class="mb-4">
+        <label class="block text-sm font-medium mb-2">Payment Method *</label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex items-center p-3 border-2 rounded-lg cursor-pointer hover:border-green-400 has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+            <input type="radio" name="payment_method" value="cash" required class="mr-2" checked>
+            <span class="font-medium">💵 Cash</span>
+          </label>
+          <label class="flex items-center p-3 border-2 rounded-lg cursor-pointer hover:border-blue-400 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+            <input type="radio" name="payment_method" value="online" class="mr-2">
+            <span class="font-medium">📱 Online</span>
+          </label>
+        </div>
+      </div>
+      
+      <div class="mb-6 p-3 bg-spaGold/20 rounded-lg">
+        <p class="text-sm text-center">
+          <span class="font-semibold text-spaGreen">Loyalty Points to Award:</span>
+          <span id="checkout_points_preview" class="text-xl font-bold text-spaGold ml-2">0</span> pts
+        </p>
+        <p class="text-xs text-center text-gray-500 mt-1">1 point per ₱100 spent</p>
+      </div>
+      
+      <div class="flex space-x-3">
+        <button type="button" onclick="closeCheckoutModal()" class="flex-1 border border-gray-300 py-2 rounded-lg hover:bg-gray-50">Cancel</button>
+        <button type="submit" class="flex-1 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 font-semibold">
+          Confirm Payment
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
-function openCheckInModal(therapistId, therapistName, customerName = '', serviceName = '', appointmentId = '') {
+function openCheckInModal(therapistId, therapistName, customerName = '', serviceName = '', appointmentId = '', customerEmail = '', serviceFee = 0) {
   document.getElementById('modal_therapist_id').value = therapistId;
   document.getElementById('modal_therapist_name').value = therapistName || 'Select from appointment';
   document.getElementById('modal_customer_name').value = customerName;
-  document.getElementById('modal_service_name').value = serviceName;
+  document.getElementById('modal_customer_email').value = customerEmail;
   document.getElementById('modal_appointment_id').value = appointmentId;
   document.getElementById('modal_session_type').value = appointmentId ? 'scheduled' : 'walk-in';
+  
+  // Set service if provided
+  if (serviceName) {
+    const serviceSelect = document.getElementById('modal_service_select');
+    for (let opt of serviceSelect.options) {
+      if (opt.value === serviceName) {
+        opt.selected = true;
+        break;
+      }
+    }
+  }
+  
+  // Set service fee
+  document.getElementById('modal_service_fee').value = serviceFee || '';
+  updatePointsPreview();
+  
   document.getElementById('checkInModal').classList.remove('hidden');
 }
 
 function closeCheckInModal() {
   document.getElementById('checkInModal').classList.add('hidden');
+}
+
+function updateServiceFee() {
+  const select = document.getElementById('modal_service_select');
+  const selectedOption = select.options[select.selectedIndex];
+  const price = selectedOption.dataset.price || 0;
+  document.getElementById('modal_service_fee').value = price;
+  updatePointsPreview();
+}
+
+function updatePointsPreview() {
+  const fee = parseFloat(document.getElementById('modal_service_fee').value) || 0;
+  const points = Math.floor(fee / 100);
+  document.getElementById('points_preview').textContent = points;
+}
+
+// Add event listener for service fee input
+document.getElementById('modal_service_fee').addEventListener('input', updatePointsPreview);
+
+function openCheckoutModal(sessionId, customerName, customerEmail, amount) {
+  document.getElementById('checkout_session_id').value = sessionId;
+  document.getElementById('checkout_customer_name').textContent = customerName;
+  document.getElementById('checkout_amount_display').textContent = parseFloat(amount).toFixed(2);
+  document.getElementById('checkout_payment_amount').value = amount;
+  document.getElementById('checkout_customer_email').value = customerEmail || '';
+  updateCheckoutPoints();
+  document.getElementById('checkoutModal').classList.remove('hidden');
+}
+
+function closeCheckoutModal() {
+  document.getElementById('checkoutModal').classList.add('hidden');
+}
+
+function updateCheckoutPoints() {
+  const amount = parseFloat(document.getElementById('checkout_payment_amount').value) || 0;
+  const points = Math.floor(amount / 100);
+  document.getElementById('checkout_points_preview').textContent = points;
 }
 </script>
 

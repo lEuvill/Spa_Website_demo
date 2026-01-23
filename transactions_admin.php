@@ -37,9 +37,12 @@ $appointments_query = "
         a.service_fee,
         a.status,
         a.created_at,
+        a.therapist_id,
+        t.name as therapist_name,
         'appointment' as log_type
     FROM appointments a
     LEFT JOIN services s ON a.service = s.id
+    LEFT JOIN therapists t ON a.therapist_id = t.id
     WHERE 1=1
 ";
 
@@ -524,6 +527,7 @@ logout_button();
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Status</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Created</th>
                 <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Type</th>
+                <th class="px-6 py-4 text-left text-sm font-semibold uppercase tracking-wider">Therapist</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-spaAccent/30">
@@ -596,13 +600,29 @@ logout_button();
                       <?php echo $is_sale ? 'Product Order' : 'Appointment'; ?>
                     </span>
                   </td>
+                  <td class="px-6 py-4">
+                    <?php if ($is_sale): ?>
+                      <span class="text-xs text-gray-400 italic">N/A</span>
+                    <?php elseif (!empty($row['therapist_name'])): ?>
+                      <div class="flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-full bg-spaGold/20 flex items-center justify-center">
+                          <svg class="w-4 h-4 text-spaGold" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                          </svg>
+                        </div>
+                        <span class="text-sm font-medium text-spaGreen"><?php echo htmlspecialchars($row['therapist_name']); ?></span>
+                      </div>
+                    <?php else: ?>
+                      <span class="text-xs text-gray-400 italic">Not assigned</span>
+                    <?php endif; ?>
+                  </td>
                 </tr>
               <?php 
                 endforeach;
               else: 
               ?>
                 <tr>
-                  <td colspan="8" class="px-6 py-12 text-center text-gray-500">
+                  <td colspan="9" class="px-6 py-12 text-center text-gray-500">
                     <svg class="w-16 h-16 mx-auto mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
                     </svg>

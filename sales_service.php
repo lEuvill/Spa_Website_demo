@@ -56,7 +56,7 @@ processLogin($conn);
             SELECT 
                 COUNT(*) AS total,
                 SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
-                SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,
+                SUM(CASE WHEN status IN ('approved', 'completed') THEN 1 ELSE 0 END) AS completed,
                 SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected
             FROM appointments
         ";
@@ -70,7 +70,7 @@ processLogin($conn);
         $query = "
             SELECT
                 SUM(CASE WHEN a.status = 'pending' THEN s.price ELSE 0 END) AS pending_amount,
-                SUM(CASE WHEN a.status = 'approved' THEN s.price ELSE 0 END) AS approved_amount,
+                SUM(CASE WHEN a.status IN ('approved', 'completed') THEN s.price ELSE 0 END) AS completed_amount,
                 SUM(CASE WHEN a.status = 'rejected' THEN s.price ELSE 0 END) AS rejected_amount
             FROM appointments a
             LEFT JOIN services s ON CAST(a.service AS UNSIGNED) = s.id
@@ -114,9 +114,36 @@ processLogin($conn);
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         
         if ($action === 'approve') {
-            $stmt = $conn->prepare("UPDATE appointments SET status = 'approved' WHERE id = ?");
-            $stmt->bind_param("i", $id);
-            $stmt->execute();
+            // Get appointment details first
+            $appt_stmt = $conn->prepare("SELECT email, service_fee FROM appointments WHERE id = ?");
+            $appt_stmt->bind_param("i", $id);
+            $appt_stmt->execute();
+            $appt_data = $appt_stmt->get_result()->fetch_assoc();
+            
+            if ($appt_data) {
+                // Calculate points (1 point per 100 pesos)
+                $points_earned = floor($appt_data['service_fee'] / 100);
+                $email = $appt_data['email'];
+                
+                // Update appointment status to COMPLETED and add points
+                $stmt = $conn->prepare("UPDATE appointments SET status = 'completed', points_earned = ? WHERE id = ?");
+                $stmt->bind_param("ii", $points_earned, $id);
+                $stmt->execute();
+                
+                // Update or insert into loyalty_points table
+                $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+                $check_loyalty->bind_param("s", $email);
+                $check_loyalty->execute();
+                
+                if ($check_loyalty->get_result()->num_rows > 0) {
+                    $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+                    $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
+                } else {
+                    $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+                    $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
+                }
+                $loyalty_stmt->execute();
+            }
         } elseif ($action === 'reject') {
             $stmt = $conn->prepare("UPDATE appointments SET status = 'rejected' WHERE id = ?");
             $stmt->bind_param("i", $id);
@@ -715,7 +742,7 @@ logout_button();
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm text-gray-600 uppercase tracking-wide">Approved</p>
-              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $appointmentStats['approved']; ?></p>
+              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $appointmentStats['completed']; ?></p>
             </div>
             <div class="bg-green-50 rounded-full p-3">
               <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -761,7 +788,7 @@ logout_button();
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm text-gray-600 uppercase tracking-wide">Approved Total ₱</p>
-              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $appointmentAmounts['approved_amount']; ?></p>
+              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $appointmentAmounts['completed_amount']; ?></p>
             </div>
             <div class="bg-green-50 rounded-full p-3">
               <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -864,6 +891,11 @@ logout_button();
                     </td>
                     <td class="px-6 py-4">
                       <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['service_fee'], 2); ?></span>
+                      <?php if ($row['status'] === 'completed' || $row['status'] === 'approved'): 
+                        $pts = isset($row['points_earned']) ? $row['points_earned'] : floor($row['service_fee'] / 100);
+                      ?>
+                        <div class="text-xs text-spaGold mt-1">+<?php echo $pts; ?> pts</div>
+                      <?php endif; ?>
                     </td>
                     <td class="px-6 py-4">
                       <?php if (!empty($row['image']) && file_exists($row['image'])): ?>
@@ -883,13 +915,15 @@ logout_button();
                         $status = $row['status'];
                         $status_colors = [
                           'pending' => 'bg-yellow-100 text-yellow-800 border-yellow-300',
+                          'completed' => 'bg-green-100 text-green-800 border-green-300',
                           'approved' => 'bg-green-100 text-green-800 border-green-300',
                           'rejected' => 'bg-red-100 text-red-800 border-red-300'
                         ];
                         $color_class = $status_colors[$status] ?? 'bg-gray-100 text-gray-800 border-gray-300';
+                        $display_status = ($status === 'approved' || $status === 'completed') ? 'Completed' : ucfirst($status);
                       ?>
                       <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold border <?php echo $color_class; ?>">
-                        <?php echo ucfirst($status); ?>
+                        <?php echo $display_status; ?>
                       </span>
                     </td>
                     <td class="px-6 py-4">
@@ -897,8 +931,8 @@ logout_button();
                         <?php if ($status === 'pending'): ?>
                           <a href="sales_service.php?action=approve&id=<?php echo $row['id']; ?>" 
                              class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
-                             onclick="return confirm('Approve this appointment?')"
-                             title="Approve">
+                             onclick="return confirm('Complete this appointment and award loyalty points?')"
+                             title="Complete">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                             </svg>

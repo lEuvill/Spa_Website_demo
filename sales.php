@@ -25,11 +25,15 @@ processLogin($conn);
         $query = "SELECT 
             COUNT(*) as total,
             SUM(CASE WHEN status = 'pending' THEN total_amount ELSE 0 END) as pending_amount,
-            SUM(CASE WHEN status = 'approved' THEN total_amount ELSE 0 END) as approved_amount,
-            SUM(CASE WHEN status = 'rejected' THEN total_amount ELSE 0 END) as rejected_amount,
+            SUM(CASE WHEN status = 'processing' THEN total_amount ELSE 0 END) as processing_amount,
+            SUM(CASE WHEN status = 'shipped' THEN total_amount ELSE 0 END) as shipped_amount,
+            SUM(CASE WHEN status = 'delivered' THEN total_amount ELSE 0 END) as delivered_amount,
+            SUM(CASE WHEN status = 'cancelled' THEN total_amount ELSE 0 END) as cancelled_amount,
             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved,
-            SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected
+            SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing,
+            SUM(CASE WHEN status = 'shipped' THEN 1 ELSE 0 END) as shipped,
+            SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) as delivered,
+            SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled
         FROM orders WHERE 1=1";
         
         $params = [];
@@ -83,41 +87,44 @@ processLogin($conn);
         $filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         
-        if ($action === 'approve') {
-            // Get order details first
+        if ($action === 'process') {
+            $stmt = $conn->prepare("UPDATE orders SET status = 'processing' WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+        } elseif ($action === 'ship') {
+            $stmt = $conn->prepare("UPDATE orders SET status = 'shipped' WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+        } elseif ($action === 'deliver') {
+            // Get order details for loyalty points
             $order_stmt = $conn->prepare("SELECT customer_email, total_amount FROM orders WHERE id = ?");
             $order_stmt->bind_param("i", $id);
             $order_stmt->execute();
             $order_data = $order_stmt->get_result()->fetch_assoc();
             
             if ($order_data) {
-                // Calculate points (1 point per 100 pesos)
                 $points_earned = floor($order_data['total_amount'] / 100);
                 $email = $order_data['customer_email'];
                 
-                // Update order status and points
-                $stmt = $conn->prepare("UPDATE orders SET status = 'approved', points_earned = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE orders SET status = 'delivered', points_earned = ? WHERE id = ?");
                 $stmt->bind_param("ii", $points_earned, $id);
                 $stmt->execute();
                 
-                // Update or insert into loyalty_points table
                 $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
                 $check_loyalty->bind_param("s", $email);
                 $check_loyalty->execute();
                 
                 if ($check_loyalty->get_result()->num_rows > 0) {
-                    // Update existing record
                     $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
                     $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
                 } else {
-                    // Insert new record
                     $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
                     $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
                 }
                 $loyalty_stmt->execute();
             }
-        } elseif ($action === 'reject') {
-            $stmt = $conn->prepare("UPDATE orders SET status = 'rejected' WHERE id = ?");
+        } elseif ($action === 'cancel') {
+            $stmt = $conn->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?");
             $stmt->bind_param("i", $id);
             $stmt->execute();
         } elseif ($action === 'delete') {
@@ -651,109 +658,47 @@ logout_button();
 
 
       <!-- Statistics Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Total</p>
-              <p class="text-3xl font-bold text-spaGreen mt-1"><?php echo $stats['total']; ?></p>
-            </div>
-            <div class="bg-spaIvory rounded-full p-3">
-              <svg class="w-8 h-8 text-spaGreen" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-              </svg>
-            </div>
-          </div>
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-10">
+        <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+          <p class="text-xs text-gray-600 uppercase">🕐 Pending</p>
+          <p class="text-2xl font-bold text-yellow-600 mt-1"><?php echo $stats['pending']; ?></p>
         </div>
-
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Pending</p>
-              <p class="text-3xl font-bold text-yellow-600 mt-1"><?php echo $stats['pending']; ?></p>
-            </div>
-            <div class="bg-yellow-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
+        <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+          <p class="text-xs text-gray-600 uppercase">📦 Processing</p>
+          <p class="text-2xl font-bold text-blue-600 mt-1"><?php echo $stats['processing'] ?? 0; ?></p>
         </div>
-
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Approved</p>
-              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $stats['approved']; ?></p>
-            </div>
-            <div class="bg-green-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
+        <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+          <p class="text-xs text-gray-600 uppercase">🚚 Shipped</p>
+          <p class="text-2xl font-bold text-purple-600 mt-1"><?php echo $stats['shipped'] ?? 0; ?></p>
         </div>
-
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Rejected</p>
-              <p class="text-3xl font-bold text-red-600 mt-1"><?php echo $stats['rejected']; ?></p>
-            </div>
-            <div class="bg-red-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
+        <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+          <p class="text-xs text-gray-600 uppercase">✅ Delivered</p>
+          <p class="text-2xl font-bold text-green-600 mt-1"><?php echo $stats['delivered'] ?? 0; ?></p>
+        </div>
+        <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+          <p class="text-xs text-gray-600 uppercase">❌ Cancelled</p>
+          <p class="text-2xl font-bold text-red-600 mt-1"><?php echo $stats['cancelled'] ?? 0; ?></p>
         </div>
       </div>
 
-    <!-- Pending Totals -->
-
-    <div class="flex justify-center items-center gap-6 w-full pb-10">
-      <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Pending Total ₱</p>
-              <p class="text-3xl font-bold text-yellow-600 mt-1"><?php echo $stats['pending_amount']; ?></p>
-            </div>
-            <div class="bg-yellow-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Approved Total ₱</p>
-              <p class="text-3xl font-bold text-green-600 mt-1"><?php echo $stats['approved_amount']; ?></p>
-            </div>
-            <div class="bg-green-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-    
-        <div class="bg-white rounded-xl shadow-md p-6 border border-spaAccent/30">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-gray-600 uppercase tracking-wide">Rejected Total ₱</p>
-              <p class="text-3xl font-bold text-red-600 mt-1"><?php echo $stats['rejected_amount']; ?></p>
-            </div>
-            <div class="bg-red-50 rounded-full p-3">
-              <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-            </div>
-          </div>
-        </div>
-
+    <!-- Amount Totals -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+      <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+        <p class="text-xs text-gray-600 uppercase">Pending Amount</p>
+        <p class="text-xl font-bold text-yellow-600">₱<?php echo number_format($stats['pending_amount'] ?? 0, 2); ?></p>
+      </div>
+      <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+        <p class="text-xs text-gray-600 uppercase">Processing Amount</p>
+        <p class="text-xl font-bold text-blue-600">₱<?php echo number_format($stats['processing_amount'] ?? 0, 2); ?></p>
+      </div>
+      <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+        <p class="text-xs text-gray-600 uppercase">Shipped Amount</p>
+        <p class="text-xl font-bold text-purple-600">₱<?php echo number_format($stats['shipped_amount'] ?? 0, 2); ?></p>
+      </div>
+      <div class="bg-white rounded-xl shadow-md p-4 border border-spaAccent/30">
+        <p class="text-xs text-gray-600 uppercase">Delivered (Revenue)</p>
+        <p class="text-xl font-bold text-green-600">₱<?php echo number_format($stats['delivered_amount'] ?? 0, 2); ?></p>
+      </div>
     </div>
       <!-- Filters and Search -->
       <div class="bg-white rounded-xl shadow-md p-6 mb-8 border border-spaAccent/30">
@@ -777,9 +722,11 @@ logout_button();
               class="w-full px-4 py-3 rounded-lg border border-spaAccent bg-spaIvory/30 focus:outline-none focus:ring-2 focus:ring-spaGold focus:border-transparent transition"
             >
               <option value="all" <?php echo $filter === 'all' ? 'selected' : ''; ?>>All Status</option>
-              <option value="pending" <?php echo $filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
-              <option value="approved" <?php echo $filter === 'approved' ? 'selected' : ''; ?>>Approved</option>
-              <option value="rejected" <?php echo $filter === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
+              <option value="pending" <?php echo $filter === 'pending' ? 'selected' : ''; ?>>🕐 Pending</option>
+              <option value="processing" <?php echo $filter === 'processing' ? 'selected' : ''; ?>>📦 Processing</option>
+              <option value="shipped" <?php echo $filter === 'shipped' ? 'selected' : ''; ?>>🚚 Shipped</option>
+              <option value="delivered" <?php echo $filter === 'delivered' ? 'selected' : ''; ?>>✅ Delivered</option>
+              <option value="cancelled" <?php echo $filter === 'cancelled' ? 'selected' : ''; ?>>❌ Cancelled</option>
             </select>
           </div>
 
@@ -833,6 +780,9 @@ logout_button();
                     </td>
                     <td class="px-6 py-4">
                       <span class="text-sm font-semibold text-spaGreen">₱<?php echo number_format($row['total_amount'], 2); ?></span>
+                      <?php if ($row['status'] === 'delivered' && isset($row['points_earned'])): ?>
+                        <div class="text-xs text-spaGold mt-1">+<?php echo $row['points_earned']; ?> pts</div>
+                      <?php endif; ?>
                     </td>
                     <td class="px-6 py-4">
                         <?php if(!empty($row['payment_proof']) && file_exists($row['payment_proof'])): ?>
@@ -852,34 +802,66 @@ logout_button();
                         $status = $row['status'];
                         $status_colors = [
                           'pending' => 'bg-yellow-100 text-yellow-800 border-yellow-300',
-                          'approved' => 'bg-green-100 text-green-800 border-green-300',
-                          'rejected' => 'bg-red-100 text-red-800 border-red-300'
+                          'processing' => 'bg-blue-100 text-blue-800 border-blue-300',
+                          'shipped' => 'bg-purple-100 text-purple-800 border-purple-300',
+                          'delivered' => 'bg-green-100 text-green-800 border-green-300',
+                          'cancelled' => 'bg-red-100 text-red-800 border-red-300'
+                        ];
+                        $status_icons = [
+                          'pending' => '🕐',
+                          'processing' => '📦',
+                          'shipped' => '🚚',
+                          'delivered' => '✅',
+                          'cancelled' => '❌'
                         ];
                         $color_class = $status_colors[$status] ?? 'bg-gray-100 text-gray-800 border-gray-300';
+                        $icon = $status_icons[$status] ?? '';
                       ?>
                       <span class="inline-flex px-3 py-1 rounded-full text-xs font-semibold border <?php echo $color_class; ?>">
-                        <?php echo ucfirst($status); ?>
+                        <?php echo $icon . ' ' . ucfirst($status); ?>
                       </span>
                     </td>
                     <td class="px-6 py-4">
                       <div class="flex items-center space-x-2">
                         <?php if ($status === 'pending'): ?>
-                          <a href="sales.php?action=approve&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
-                             class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
-                             onclick="return confirm('Approve this order?')"
-                             title="Approve">
+                          <a href="sales.php?action=process&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                             class="p-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition"
+                             onclick="return confirm('Start processing this order?')"
+                             title="Process">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
                             </svg>
                           </a>
-                          <a href="sales.php?action=reject&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                          <a href="sales.php?action=cancel&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                              class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
-                             onclick="return confirm('Reject this order?')"
-                             title="Reject">
+                             onclick="return confirm('Cancel this order?')"
+                             title="Cancel">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                             </svg>
                           </a>
+                        <?php elseif ($status === 'processing'): ?>
+                          <a href="sales.php?action=ship&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                             class="p-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg transition"
+                             onclick="return confirm('Mark as shipped?')"
+                             title="Ship">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/>
+                            </svg>
+                          </a>
+                        <?php elseif ($status === 'shipped'): ?>
+                          <a href="sales.php?action=deliver&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                             class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
+                             onclick="return confirm('Mark as delivered? Loyalty points will be awarded.')"
+                             title="Delivered">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                          </a>
+                        <?php elseif ($status === 'delivered'): ?>
+                          <span class="text-xs text-green-600 font-medium">Complete</span>
+                        <?php elseif ($status === 'cancelled'): ?>
+                          <span class="text-xs text-red-600 font-medium">Cancelled</span>
                         <?php endif; ?>
                         <a href="sales.php?action=delete&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                            class="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
