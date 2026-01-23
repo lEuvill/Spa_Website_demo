@@ -24,25 +24,43 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
     $search = isset($_GET['search']) ? $_GET['search'] : '';
     
     if ($action === 'delete') {
-        // Get image path before deleting
         $table = $table_type === 'services' ? 'services' : 'products';
-        $img_query = $conn->prepare("SELECT image FROM $table WHERE id = ?");
-        $img_query->bind_param("i", $id);
-        $img_query->execute();
-        $img_result = $img_query->get_result();
         
-        if ($img_row = $img_result->fetch_assoc()) {
-            // Delete image file if exists
-            if (!empty($img_row['image']) && file_exists($img_row['image'])) {
-                unlink($img_row['image']);
-            }
+        // Check if product/service is used in orders
+        if ($table === 'products') {
+            $check_query = $conn->prepare("SELECT COUNT(*) as count FROM order_items WHERE product_id = ?");
+        } else {
+            $check_query = $conn->prepare("SELECT COUNT(*) as count FROM service_bookings WHERE service_id = ?");
         }
+        $check_query->bind_param("i", $id);
+        $check_query->execute();
+        $check_result = $check_query->get_result();
+        $check_row = $check_result->fetch_assoc();
         
-        // Delete record
-        $stmt = $conn->prepare("DELETE FROM $table WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
+        if ($check_row['count'] > 0) {
+            // Cannot delete - has order history
+            $_SESSION['error_message'] = "Cannot delete this " . ($table === 'products' ? 'product' : 'service') . " because it has existing orders/bookings.";
+        } else {
+            // Safe to delete - get image path first
+            $img_query = $conn->prepare("SELECT image FROM $table WHERE id = ?");
+            $img_query->bind_param("i", $id);
+            $img_query->execute();
+            $img_result = $img_query->get_result();
+            
+            if ($img_row = $img_result->fetch_assoc()) {
+                if (!empty($img_row['image']) && file_exists($img_row['image'])) {
+                    unlink($img_row['image']);
+                }
+            }
+            
+            // Delete record
+            $stmt = $conn->prepare("DELETE FROM $table WHERE id = ?");
+            $stmt->bind_param("i", $id);
+            $stmt->execute();
+            $stmt->close();
+            
+            $_SESSION['success_message'] = ucfirst($table_type) . " deleted successfully.";
+        }
     }
     
     // Build redirect URL with all parameters
@@ -309,7 +327,18 @@ processLogin($conn);
           Manage your <?php echo $table_type; ?> inventory with ease.
         </p>
       </div>
-
+        <!-- Alert Messages -->
+      <?php if (isset($_SESSION['error_message'])): ?>
+        <div class="mb-6 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative" role="alert">
+          <span class="block sm:inline"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></span>
+        </div>
+      <?php endif; ?>
+      
+      <?php if (isset($_SESSION['success_message'])): ?>
+        <div class="mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative" role="alert">
+          <span class="block sm:inline"><?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?></span>
+        </div>
+      <?php endif; ?>
       <!-- Statistics Cards -->
       <?php if ($table_type === 'products'): ?>
       <!-- Products Statistics -->

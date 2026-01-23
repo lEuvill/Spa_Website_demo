@@ -132,10 +132,9 @@ $therapists = $conn->query("
 // Get today's approved appointments (not completed)
 $today = date('Y-m-d');
 $appointments = $conn->query("
-    SELECT a.*, s.name as service_name, s.duration, t.name as therapist_name
+    SELECT a.*, s.name as service_name, s.duration, s.price, a.service_fee, a.payment_status
     FROM appointments a
     LEFT JOIN services s ON a.service = s.id
-    LEFT JOIN therapists t ON a.therapist_id = t.id
     WHERE a.date = '$today' AND a.status IN ('approved', 'completed')
     ORDER BY a.status DESC, a.time ASC
 ");
@@ -330,8 +329,17 @@ include 'reference.php';
               <td class="px-4 py-3">
                 <div><?= htmlspecialchars($a['service_name']) ?></div>
                 <div class="text-xs text-spaGold">₱<?= number_format($a['service_fee'], 2) ?> → <?= $points ?> pts</div>
+                <?php if (isset($a['payment_status'])): ?>
+                  <div class="text-xs mt-1">
+                    <?php if ($a['payment_status'] === 'paid'): ?>
+                      <span class="px-2 py-0.5 bg-green-100 text-green-700 rounded">✓ Paid</span>
+                    <?php else: ?>
+                      <span class="px-2 py-0.5 bg-orange-100 text-orange-700 rounded">💵 Pay at Visit</span>
+                    <?php endif; ?>
+                  </div>
+                <?php endif; ?>
               </td>
-              <td class="px-4 py-3"><?= $a['therapist_name'] ?? 'Any Available' ?></td>
+              <td class="px-4 py-3">Any Available</td>
               <td class="px-4 py-3">
                 <?php if ($is_completed): ?>
                   <span class="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">✓ Completed</span>
@@ -341,10 +349,10 @@ include 'reference.php';
               </td>
               <td class="px-4 py-3">
                 <?php if ($is_completed): ?>
-                  <span class="text-xs text-gray-400">+<?= $a['points_earned'] ?> pts awarded</span>
+                  <span class="text-xs text-gray-400">Completed</span>>
                 <?php else: ?>
                   <div class="flex gap-2">
-                    <button onclick="openCheckInModal(<?= $a['therapist_id'] ?? 0 ?>, '<?= htmlspecialchars($a['therapist_name'] ?? '') ?>', '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>, '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>)" 
+                    <button onclick="openCheckInModal(0, '', '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>, '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>)"
                             class="px-3 py-1 bg-spaGold text-white rounded text-sm hover:bg-opacity-90">
                       Start
                     </button>

@@ -20,7 +20,7 @@ require 'vendor/autoload.php';
         $filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
         $search = isset($_GET['search']) ? $_GET['search'] : '';
         
-if ($action === 'approve') {
+if ($action === 'approve-paid' || $action === 'approve-unpaid') {
             // Get appointment details with service name
             $details_stmt = $conn->prepare("
                 SELECT a.name, a.email, a.date, a.time, a.service_fee, s.name as service_name, s.duration
@@ -32,30 +32,36 @@ if ($action === 'approve') {
             $details_stmt->execute();
             $appointment = $details_stmt->get_result()->fetch_assoc();
             
-            // Calculate points (1 point per 100 pesos)
-            $points_earned = floor($appointment['service_fee'] / 100);
-            $email = $appointment['email'];
+            // Determine payment status
+            $payment_status = ($action === 'approve-paid') ? 'paid' : 'pay-at-visit';
             
-            // Update status and points
-            $stmt = $conn->prepare("UPDATE appointments SET status = 'approved', points_earned = ? WHERE id = ?");
-            $stmt->bind_param("ii", $points_earned, $id);
-            $stmt->execute();
-            
-            // Update or insert into loyalty_points table
-            $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
-            $check_loyalty->bind_param("s", $email);
-            $check_loyalty->execute();
-            
-            if ($check_loyalty->get_result()->num_rows > 0) {
-                // Update existing record
-                $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
-                $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
-            } else {
-                // Insert new record
-                $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
-                $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
+            // Calculate points only if paid
+            $points_earned = 0;
+            if ($action === 'approve-paid') {
+                $points_earned = floor($appointment['service_fee'] / 100);
+                $email = $appointment['email'];
+                
+                // Update or insert into loyalty_points table
+                $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+                $check_loyalty->bind_param("s", $email);
+                $check_loyalty->execute();
+                
+                if ($check_loyalty->get_result()->num_rows > 0) {
+                    // Update existing record
+                    $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+                    $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $email);
+                } else {
+                    // Insert new record
+                    $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+                    $loyalty_stmt->bind_param("sii", $email, $points_earned, $points_earned);
+                }
+                $loyalty_stmt->execute();
             }
-            $loyalty_stmt->execute();
+            
+            // Update status, payment_status and points
+            $stmt = $conn->prepare("UPDATE appointments SET status = 'approved', payment_status = ?, points_earned = ? WHERE id = ?");
+            $stmt->bind_param("sii", $payment_status, $points_earned, $id);
+            $stmt->execute();
             
             // Send approval email using PHPMailer
             if ($appointment) {
@@ -87,9 +93,13 @@ if ($action === 'approve') {
                     // Format duration
                     $duration_text = $appointment['duration'] == 1 ? '1 hour' : $appointment['duration'] . ' hours';
 
-                    // Content
+                // Content
                     $mail->isHTML(true);
                     $mail->Subject = 'Appointment Approved - Pamper & Relax Spa';
+                    
+                    $payment_note = ($payment_status === 'paid') ? 
+                        "<div style='background-color: #10b981; color: white; padding: 15px; border-radius: 5px; margin: 15px 0;'><strong>✓ Payment Confirmed</strong><br>You have earned " . $points_earned . " loyalty points!</div>" : 
+                        "<div style='background-color: #f59e0b; color: white; padding: 15px; border-radius: 5px; margin: 15px 0;'><strong>💵 Payment Due at Visit</strong><br>Please bring â‚±" . number_format($appointment['service_fee'], 2) . " on your appointment day.</div>";
                     
                     $mail->Body = "
                     <html>
@@ -116,6 +126,8 @@ if ($action === 'approve') {
                           
                           <p>Great news! Your appointment has been <span class='status-badge'>APPROVED</span></p>
                           
+                          " . $payment_note . "
+                          
                           <div class='details'>
                             <h3 style='color: #0e3f37; margin-top: 0;'>Appointment Details</h3>
                             <div class='detail-row'>
@@ -131,7 +143,7 @@ if ($action === 'approve') {
                               <span class='detail-label'>Time:</span> " . date('g:i A', strtotime($appointment['time'])) . "
                             </div>
                             <div class='detail-row'>
-                              <span class='detail-label'>Fee:</span> ₱" . number_format($appointment['service_fee'], 2) . "
+                              <span class='detail-label'>Fee:</span> â‚±" . number_format($appointment['service_fee'], 2) . "
                             </div>
                           </div>
                           
@@ -151,8 +163,11 @@ if ($action === 'approve') {
                     </html>
                     ";
                     
-                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\nService: " . $appointment['service_name'] . "\nDuration: " . $duration_text . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: ₱" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
+                    $payment_text = ($payment_status === 'paid') ? 
+                        "Payment: CONFIRMED - You have earned " . $points_earned . " loyalty points!" : 
+                        "Payment: Due at visit - Please bring â‚±" . number_format($appointment['service_fee'], 2);
                     
+                    $mail->AltBody = "Dear " . $appointment['name'] . ",\n\nYour appointment has been APPROVED!\n\n" . $payment_text . "\n\nService: " . $appointment['service_name'] . "\nDuration: " . $duration_text . "\nDate: " . date('F d, Y', strtotime($appointment['date'])) . "\nTime: " . date('g:i A', strtotime($appointment['time'])) . "\nFee: â‚±" . number_format($appointment['service_fee'], 2) . "\n\nPlease arrive 10 minutes before your scheduled time.\n\nPamper & Relax Spa";
                     $mail->send();
                 } catch (Exception $e) {
                     error_log("Approval Email Error: {$mail->ErrorInfo}");
@@ -621,14 +636,13 @@ logout_button();
                     <td class="px-6 py-4">
                       <div class="flex items-center space-x-2">
                         <?php if ($status === 'pending'): ?>
-                          <a href="appointments.php?action=approve&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
+                          <button onclick="openApprovalModal(<?php echo $row['id']; ?>, '<?php echo htmlspecialchars($row['name']); ?>', <?php echo $row['service_fee']; ?>)" 
                              class="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition"
-                             onclick="return confirm('Approve this appointment?')"
                              title="Approve">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                             </svg>
-                          </a>
+                          </button>
                           <a href="appointments.php?action=reject&id=<?php echo $row['id']; ?>&filter=<?php echo $filter; ?>&search=<?php echo urlencode($search); ?>" 
                              class="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg transition"
                              onclick="return confirm('Reject this appointment?')"
@@ -915,6 +929,68 @@ logout_button();
   </main>
 
   <?php render_footer(); ?>
+  <!-- Approval Modal -->
+<div id="approvalModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+  <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+    <h3 class="font-heading text-xl text-spaGreen mb-4">Approve Appointment</h3>
+    <input type="hidden" id="approval_appointment_id">
+    <input type="hidden" id="approval_filter" value="<?php echo $filter; ?>">
+    <input type="hidden" id="approval_search" value="<?php echo htmlspecialchars($search); ?>">
+    
+    <div class="mb-4 p-4 bg-spaIvory rounded-lg">
+      <p class="text-sm"><strong>Customer:</strong> <span id="approval_customer_name"></span></p>
+      <p class="text-sm"><strong>Amount:</strong> <span class="text-spaGold font-semibold">₱<span id="approval_amount"></span></span></p>
+    </div>
+    
+    <div class="mb-6">
+      <label class="block text-sm font-medium mb-3">Payment Status:</label>
+      <div class="space-y-3">
+        <label class="flex items-center p-4 border-2 rounded-lg cursor-pointer hover:border-green-400 has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+          <input type="radio" name="payment_type" value="paid" class="mr-3" checked>
+          <div>
+            <div class="font-medium text-green-700">✓ Already Paid</div>
+            <div class="text-xs text-gray-500">Customer paid in advance (award points now)</div>
+          </div>
+        </label>
+        <label class="flex items-center p-4 border-2 rounded-lg cursor-pointer hover:border-orange-400 has-[:checked]:border-orange-500 has-[:checked]:bg-orange-50">
+          <input type="radio" name="payment_type" value="unpaid" class="mr-3">
+          <div>
+            <div class="font-medium text-orange-700">💵 Pay at Visit</div>
+            <div class="text-xs text-gray-500">Customer will pay on appointment day</div>
+          </div>
+        </label>
+      </div>
+    </div>
+    
+    <div class="flex space-x-3">
+      <button type="button" onclick="closeApprovalModal()" class="flex-1 border border-gray-300 py-2 rounded-lg hover:bg-gray-50">Cancel</button>
+      <button type="button" onclick="submitApproval()" class="flex-1 bg-spaGreen text-white py-2 rounded-lg hover:bg-opacity-90">Approve</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openApprovalModal(appointmentId, customerName, amount) {
+  document.getElementById('approval_appointment_id').value = appointmentId;
+  document.getElementById('approval_customer_name').textContent = customerName;
+  document.getElementById('approval_amount').textContent = parseFloat(amount).toFixed(2);
+  document.getElementById('approvalModal').classList.remove('hidden');
+}
+
+function closeApprovalModal() {
+  document.getElementById('approvalModal').classList.add('hidden');
+}
+
+function submitApproval() {
+  const appointmentId = document.getElementById('approval_appointment_id').value;
+  const paymentType = document.querySelector('input[name="payment_type"]:checked').value;
+  const filter = document.getElementById('approval_filter').value;
+  const search = document.getElementById('approval_search').value;
+  
+  const action = paymentType === 'paid' ? 'approve-paid' : 'approve-unpaid';
+  window.location.href = `appointments.php?action=${action}&id=${appointmentId}&filter=${filter}&search=${encodeURIComponent(search)}`;
+}
+</script>
 </body>
 </html>
 
