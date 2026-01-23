@@ -111,7 +111,40 @@ if (isset($_GET['end_session'])) {
     header("Location: therapist_dashboard.php?session_ended=1");
     exit();
 }
-
+// Handle Collect Payment for pay-at-visit appointments
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['collect_payment'])) {
+    $appt_id = intval($_POST['appointment_id']);
+    $payment_method = $_POST['payment_method'];
+    $payment_amount = floatval($_POST['payment_amount']);
+    $customer_email = trim($_POST['customer_email']);
+    
+    // Calculate points (1 point per 100 pesos)
+    $points_earned = floor($payment_amount / 100);
+    
+    // Update appointment status to completed, set points, and update payment status
+    $update_stmt = $conn->prepare("UPDATE appointments SET status = 'completed', points_earned = ?, payment_status = 'paid' WHERE id = ?");
+    $update_stmt->bind_param("ii", $points_earned, $appt_id);
+    $update_stmt->execute();
+    
+    // Award loyalty points
+    if (!empty($customer_email) && $points_earned > 0) {
+        $check_loyalty = $conn->prepare("SELECT id FROM loyalty_points WHERE customer_email = ?");
+        $check_loyalty->bind_param("s", $customer_email);
+        $check_loyalty->execute();
+        
+        if ($check_loyalty->get_result()->num_rows > 0) {
+            $loyalty_stmt = $conn->prepare("UPDATE loyalty_points SET points_balance = points_balance + ?, total_earned = total_earned + ? WHERE customer_email = ?");
+            $loyalty_stmt->bind_param("iis", $points_earned, $points_earned, $customer_email);
+        } else {
+            $loyalty_stmt = $conn->prepare("INSERT INTO loyalty_points (customer_email, points_balance, total_earned) VALUES (?, ?, ?)");
+            $loyalty_stmt->bind_param("sii", $customer_email, $points_earned, $points_earned);
+        }
+        $loyalty_stmt->execute();
+    }
+    
+    header("Location: therapist_dashboard.php?payment_collected=1&points=" . $points_earned);
+    exit();
+}
 // Get all therapists with their current status
 $therapists = $conn->query("
     SELECT t.*, 
@@ -349,18 +382,25 @@ include 'reference.php';
               </td>
               <td class="px-4 py-3">
                 <?php if ($is_completed): ?>
-                  <span class="text-xs text-gray-400">Completed</span>>
+                  <span class="text-xs text-gray-400">Completed</span>
                 <?php else: ?>
                   <div class="flex gap-2">
-                    <button onclick="openCheckInModal(0, '', '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>, '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>)"
+                    <button onclick="openAppointmentCheckInModal('<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['service_name']) ?>', <?= $a['id'] ?>, '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>)"
                             class="px-3 py-1 bg-spaGold text-white rounded text-sm hover:bg-opacity-90">
                       Start
                     </button>
-                    <a href="?end_session=<?= $a['id'] ?>" 
-                       onclick="return confirm('End this session and award <?= $points ?> points to <?= htmlspecialchars($a['name']) ?>?')"
-                       class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
-                      End Session
-                    </a>
+                    <?php if (isset($a['payment_status']) && $a['payment_status'] === 'pay-at-visit'): ?>
+                      <button onclick="openPaymentModal(<?= $a['id'] ?>, '<?= htmlspecialchars($a['name']) ?>', '<?= htmlspecialchars($a['email']) ?>', <?= $a['service_fee'] ?>, <?= $points ?>)"
+                              class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
+                        Collect Payment
+                      </button>
+                    <?php else: ?>
+                      <a href="?end_session=<?= $a['id'] ?>" 
+                         onclick="return confirm('End this session and award <?= $points ?> points to <?= htmlspecialchars($a['name']) ?>?')"
+                         class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
+                        End Session
+                      </a>
+                    <?php endif; ?>
                   </div>
                 <?php endif; ?>
               </td>
@@ -563,6 +603,107 @@ function updateCheckoutPoints() {
   const amount = parseFloat(document.getElementById('checkout_payment_amount').value) || 0;
   const points = Math.floor(amount / 100);
   document.getElementById('checkout_points_preview').textContent = points;
+}
+// New modal for appointment check-in with therapist selection
+function openAppointmentCheckInModal(customerName, serviceName, appointmentId, customerEmail, serviceFee) {
+  // Show modal to select therapist
+  const modal = document.createElement('div');
+  modal.id = 'tempTherapistModal';
+  modal.className = 'fixed inset-0 bg-black/50 flex items-center justify-center z-50';
+  modal.innerHTML = `
+    <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <h3 class="font-heading text-xl text-spaGreen mb-4">Select Therapist</h3>
+      <p class="text-sm text-gray-600 mb-4">Customer: <strong>${customerName}</strong></p>
+      <p class="text-sm text-gray-600 mb-4">Service: <strong>${serviceName}</strong></p>
+      <div class="space-y-2 max-h-96 overflow-y-auto mb-4">
+        <?php 
+        $therapists->data_seek(0);
+        while($t = $therapists->fetch_assoc()): 
+          $is_occupied = !empty($t['session_id']);
+        ?>
+        <button 
+          onclick="selectTherapistForAppointment(<?= $t['id'] ?>, '<?= htmlspecialchars($t['name']) ?>', '${customerName}', '${serviceName}', ${appointmentId}, '${customerEmail}', ${serviceFee})"
+          class="w-full p-3 border-2 rounded-lg text-left hover:border-spaGold transition <?= $is_occupied ? 'opacity-50 cursor-not-allowed bg-gray-100' : 'hover:bg-spaIvory' ?>"
+          <?= $is_occupied ? 'disabled' : '' ?>>
+          <div class="flex justify-between items-center">
+            <div>
+              <div class="font-medium"><?= htmlspecialchars($t['name']) ?></div>
+              <?php if(!empty($t['specialty'])): ?>
+                <div class="text-xs text-gray-500"><?= htmlspecialchars($t['specialty']) ?></div>
+              <?php endif; ?>
+            </div>
+            <span class="px-2 py-1 rounded text-xs font-bold <?= $is_occupied ? 'bg-red-500 text-white' : 'bg-green-500 text-white' ?>">
+              <?= $is_occupied ? 'OCCUPIED' : 'AVAILABLE' ?>
+            </span>
+          </div>
+        </button>
+        <?php endwhile; ?>
+      </div>
+      <button onclick="document.getElementById('tempTherapistModal').remove()" 
+              class="w-full border border-gray-300 py-2 rounded-lg hover:bg-gray-50">
+        Cancel
+      </button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function selectTherapistForAppointment(therapistId, therapistName, customerName, serviceName, appointmentId, customerEmail, serviceFee) {
+  document.getElementById('tempTherapistModal').remove();
+  openCheckInModal(therapistId, therapistName, customerName, serviceName, appointmentId, customerEmail, serviceFee);
+}
+
+// New payment modal for pay-at-visit appointments
+function openPaymentModal(appointmentId, customerName, customerEmail, amount, points) {
+  const modal = document.createElement('div');
+  modal.id = 'tempPaymentModal';
+  modal.className = 'fixed inset-0 bg-black/50 flex items-center justify-center z-50';
+  modal.innerHTML = `
+    <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <h3 class="font-heading text-xl text-spaGreen mb-4">💵 Collect Payment</h3>
+      <form method="POST" action="therapist_dashboard.php">
+        <input type="hidden" name="collect_payment" value="1">
+        <input type="hidden" name="appointment_id" value="${appointmentId}">
+        <input type="hidden" name="customer_email" value="${customerEmail}">
+        <input type="hidden" name="payment_amount" value="${amount}">
+        
+        <div class="mb-4 p-4 bg-spaIvory rounded-lg">
+          <p class="text-sm"><strong>Customer:</strong> ${customerName}</p>
+          <p class="text-lg font-bold text-spaGreen mt-2">Amount Due: ₱${parseFloat(amount).toFixed(2)}</p>
+        </div>
+        
+        <div class="mb-4">
+          <label class="block text-sm font-medium mb-2">Payment Method *</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex items-center p-3 border-2 rounded-lg cursor-pointer hover:border-green-400 has-[:checked]:border-green-500 has-[:checked]:bg-green-50">
+              <input type="radio" name="payment_method" value="cash" required class="mr-2" checked>
+              <span class="font-medium">💵 Cash</span>
+            </label>
+            <label class="flex items-center p-3 border-2 rounded-lg cursor-pointer hover:border-blue-400 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+              <input type="radio" name="payment_method" value="online" class="mr-2">
+              <span class="font-medium">📱 Online</span>
+            </label>
+          </div>
+        </div>
+        
+        <div class="mb-6 p-3 bg-spaGold/20 rounded-lg">
+          <p class="text-sm text-center">
+            <span class="font-semibold text-spaGreen">Loyalty Points to Award:</span>
+            <span class="text-xl font-bold text-spaGold ml-2">${points}</span> pts
+          </p>
+        </div>
+        
+        <div class="flex space-x-3">
+          <button type="button" onclick="document.getElementById('tempPaymentModal').remove()" 
+                  class="flex-1 border border-gray-300 py-2 rounded-lg hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="flex-1 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 font-semibold">
+            Confirm Payment
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
 }
 </script>
 
